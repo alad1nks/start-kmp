@@ -1,42 +1,42 @@
 ---
 name: pr-workflow
-description: Начинать новую задачу в start-kmp от актуальной главной ветки и подготавливать пулл-реквест с выполненными изменениями. Использовать при начале новой задачи с изменением файлов или по запросу создания PR; продолжение текущей задачи сохраняет её рабочую ветку.
+description: Start new tasks in start-kmp from the latest main branch and prepare pull requests for completed changes. Use when starting a new task that modifies files or when asked to create a PR; continue existing tasks on their working branch.
 ---
 
-# Работа с ветками и PR
+# Branch and PR workflow
 
-## Начало новой задачи
+## Starting a new task
 
-Перед изменением файлов проверь `git status --short --branch` и текущую ветку.
-В этом репозитории главная ветка — `main`, удалённый репозиторий — `origin`.
+Before changing files, check `git status --short --branch` and the current branch.
+This repository uses `main` as its default branch and `origin` as its remote.
 
-При чистой рабочей директории перейди на главную ветку и подтяни её:
+With a clean working tree, switch to the main branch and pull updates:
 
 ```bash
 git switch main
 git pull --ff-only origin main
 ```
 
-Только после успешного обновления создай отдельную рабочую ветку с именем по задаче.
-Если переключение или fast-forward не удалось, выясни причину. Не сбрасывай локальные коммиты
-и не заменяй `--ff-only` принудительным обновлением или автоматическим merge.
+Only after a successful update, create a separate working branch named for the task.
+If switching branches or updating with fast-forward fails, investigate the cause. Do not discard local commits
+or replace `--ff-only` with a forced update or an automatic merge.
 
-Если есть незакоммиченные изменения, сначала установи, относятся ли они к текущей задаче.
-Сохрани их: не применяй автоматически `reset --hard`, `clean`, `stash` или отбрасывание файлов.
-При неясной принадлежности изменений уточни дальнейшее действие у пользователя.
+If there are uncommitted changes, first determine whether they belong to the current task.
+Preserve them: do not automatically use `reset --hard`, `clean`, `stash`, or discard files.
+If the ownership of the changes is unclear, ask the user how to proceed.
 
-## Продолжение задачи и создание PR
+## Continuing a task and creating a PR
 
-Продолжай начатую задачу в её рабочей ветке. Запрос «создай PR» после выполненных изменений
-не является новой задачей: не переключайся на `main` поверх подготовленной работы.
-Если изменения уже сделаны на `main`, перенеси их в новую рабочую ветку через `git switch -c`.
+Continue an existing task on its working branch. A request to create a PR after completing changes
+is not a new task: do not switch to `main` over the prepared work.
+If changes were already made on `main`, move them to a new working branch with `git switch -c`.
 
-Перед коммитом проверь diff и выполни проверки, соответствующие изменениям.
-Включай в коммит только файлы задачи. Перед публикацией получи актуальную базу через
-`git fetch origin main` и проверь состав diff относительно `origin/main`.
+Before committing, review the diff and run checks appropriate to the changes.
+Include only files belonging to the task in the commit. Before publishing, fetch the latest base with
+`git fetch origin main` and review the diff against `origin/main`.
 
-Создавай PR только по запросу пользователя или при уже выданном разрешении для этой задачи.
-Отправь рабочую ветку в `origin` и открой PR в `main`. В описании укажи результат изменений,
-выполненные проверки и ограничения. Для многострочного описания при использовании `gh`
-применяй `--body-file`. Убедись, что PR открыт из нужной ветки и содержит только изменения задачи;
-верни пользователю ссылку. Не сливай PR без отдельного указания.
+Create a PR only when the user requests it or has already authorized it for the current task.
+Push the working branch to `origin` and open a PR targeting `main`. Describe the resulting changes,
+checks performed, and limitations. When using `gh` with a multiline description,
+use `--body-file`. Verify that the PR uses the intended branch and contains only the task's changes;
+return its link to the user. Do not merge the PR without a separate instruction.

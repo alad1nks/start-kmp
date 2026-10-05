@@ -1,37 +1,37 @@
 # start-kmp
 
-Стартовый шаблон Kotlin Multiplatform для новых приложений под Android, iOS, Desktop (JVM) и Web (Kotlin/JS).
-Репозиторий предназначен для клонирования: после замены имени, идентификаторов и настроек публикации
-можно развивать приложение на готовой модульной основе с общим интерфейсом Compose Multiplatform.
+A Kotlin Multiplatform starter template for new Android, iOS, Desktop (JVM), and Web (Kotlin/JS) applications.
+Clone this repository, replace the application name, identifiers, and publishing settings, and build your app
+on a modular foundation with a shared Compose Multiplatform UI.
 
-## Что уже есть
+## Included features
 
-- Общий UI на Compose Multiplatform и Material 3; отдельные точки входа для четырёх платформ.
-- Разделение на UI, сценарии использования, репозиторий, модели и хранилище настроек.
-- Koin для внедрения зависимостей, ViewModel и Flow для состояния интерфейса.
-- Чтение и сохранение темы и языка: DataStore на Android/iOS/Desktop, `localStorage` в браузере.
-- Светлая и тёмная палитры, инфраструктура выбора системного, русского, английского и казахского языка.
-- Каталог версий Gradle и ktlint для Kotlin-кода.
+- Shared Compose Multiplatform and Material 3 UI, with separate entry points for all four platforms.
+- Separate modules for UI, use cases, repositories, models, and settings storage.
+- Koin dependency injection, with ViewModel and Flow for UI state.
+- Theme and language persistence using DataStore on Android/iOS/Desktop and `localStorage` in the browser.
+- Light and dark color schemes, with infrastructure for system, Russian, English, and Kazakh language selection.
+- A Gradle version catalog and ktlint for Kotlin code.
 
-Текущий экран — демонстрация с кнопкой и приветствием. Экрана настроек, навигации, сетевого слоя и базы данных
-в шаблоне нет. Файлы строковых ресурсов пока пустые; текст демонстрационного экрана задан прямо в коде.
-Workflow-файлы GitHub Actions требуют адаптации перед использованием в новом репозитории.
+The current screen is a demo with a button and a greeting. The template does not yet include a settings screen,
+navigation, a network layer, or a database. String resource files are empty; demo text is hardcoded.
+The GitHub Actions workflows need adapting before use in a new repository.
 
-## Окружение
+## Environment
 
-Зависимости проверены 4 октября 2026 года по Google Maven, Maven Central, Gradle Plugin Portal
-и официальным релизам. Используются последние стабильные версии; alpha, beta и RC не включены.
-Основной источник версий зависимостей —
+Dependencies were checked on October 4, 2026 against Google Maven, Maven Central, the Gradle Plugin Portal,
+and official releases. The project uses the latest stable versions as of that date; alpha, beta, and RC releases
+are excluded. The source of truth for dependency versions is
 [gradle/libs.versions.toml](gradle/libs.versions.toml).
 
-| Компонент | Значение в проекте |
+| Component | Project version |
 | --- | --- |
-| Kotlin (включая Compose Compiler и kotlin-test) | 2.4.20 |
+| Kotlin (including Compose Compiler and kotlin-test) | 2.4.20 |
 | Compose Multiplatform | 1.12.1 |
 | Material 3 | 1.9.0 |
 | Android Gradle Plugin | 9.4.1 |
 | Gradle Wrapper | 9.8.0 |
-| JVM для Gradle daemon | Amazon JDK 21 |
+| Gradle daemon JVM | Amazon JDK 21 |
 | Android SDK | compile/target 37, min 28 |
 | iOS deployment target | 18.2 |
 | Koin / DataStore / Coroutines | 4.2.2 / 1.2.1 / 1.11.0 |
@@ -41,94 +41,94 @@ Workflow-файлы GitHub Actions требуют адаптации перед 
 | ktlint Gradle plugin / ktlint CLI | 14.2.0 / 1.8.0 |
 | Foojay resolver convention | 1.0.0 |
 
-Material 3 версионируется отдельно от Compose Multiplatform: `1.9.0` остаётся последним стабильным релизом
-[артефакта Material 3](https://repo.maven.apache.org/maven2/org/jetbrains/compose/material3/material3/maven-metadata.xml).
-Версии Koin-модулей согласованы через BOM. Версия движка ktlint задана явно:
-обновление Gradle-плагина само по себе не гарантирует обновление его CLI.
+Material 3 is versioned separately from Compose Multiplatform: `1.9.0` is the latest stable release of the
+[Material 3 artifact](https://repo.maven.apache.org/maven2/org/jetbrains/compose/material3/material3/maven-metadata.xml)
+as of the dependency check above. Koin module versions are aligned through its BOM. The ktlint engine version
+is set explicitly: updating the Gradle plugin alone does not guarantee an update to its CLI.
 
-Для проверки обновлений используйте [релизы Kotlin](https://kotlinlang.org/docs/releases.html),
+To check for updates, use the official releases for [Kotlin](https://kotlinlang.org/docs/releases.html),
 [Compose Multiplatform](https://github.com/JetBrains/compose-multiplatform/releases),
-[AGP](https://developer.android.com/build/releases/about-agp) и
-[текущий релиз Gradle](https://services.gradle.org/versions/current).
-По [таблице совместимости Kotlin](https://kotlinlang.org/docs/gradle-configure-project.html)
-Kotlin 2.4.20 полностью проверен с Gradle до 9.7.0 и AGP до 9.3.1.
-В проекте выбраны более новые стабильные Gradle 9.8.0 и AGP 9.4.1; эта комбинация находится
-за пределами указанного диапазона полной поддержки, поэтому при дальнейших обновлениях проверяйте сборку всех целей.
+[AGP](https://developer.android.com/build/releases/about-agp), and
+[the current Gradle release](https://services.gradle.org/versions/current).
+According to the [Kotlin compatibility table](https://kotlinlang.org/docs/gradle-configure-project.html),
+Kotlin 2.4.20 is fully tested with Gradle up to 9.7.0 and AGP up to 9.3.1.
+This project uses the newer stable Gradle 9.8.0 and AGP 9.4.1 releases, outside that fully supported range.
+Verify builds for all targets when making further updates.
 
-Для работы нужны Git и установленный JDK. Критерии JVM для Gradle daemon заданы в
-[gradle/gradle-daemon-jvm.properties](gradle/gradle-daemon-jvm.properties): версия 21, поставщик Amazon.
-При отсутствии подходящей JVM Gradle может загрузить её по указанным там URL; первая сборка требует доступа к сети.
-Настройка Android `jvmTarget = JVM_11` относится к байткоду, а не к версии JVM для запуска Gradle.
+Git and an installed JDK are required. Gradle daemon JVM criteria are defined in
+[gradle/gradle-daemon-jvm.properties](gradle/gradle-daemon-jvm.properties): version 21, vendor Amazon.
+If a matching JVM is unavailable, Gradle can download it using the URLs in that file; the first build needs network access.
+The Android setting `jvmTarget = JVM_11` controls bytecode compatibility, not the JVM used to run Gradle.
 
-Для Android установите Android SDK с платформой API 37 и задайте путь через Android Studio
-или `sdk.dir` в локальном `local.properties` (этот файл исключён из Git).
-Для iOS нужны macOS и Xcode с SDK, поддерживающим deployment target проекта.
-Настроены `iosArm64` и `iosSimulatorArm64`; цели для симулятора Intel (`iosX64`) нет.
-Для Web нужен браузер; в Gradle настроен Kotlin/JS, цель Wasm отсутствует.
+For Android, install the Android SDK with API 37 and configure its path in Android Studio
+or through `sdk.dir` in a local `local.properties` file, which is excluded from Git.
+For iOS, use macOS and Xcode with an SDK that supports the project's deployment target.
+The configured targets are `iosArm64` and `iosSimulatorArm64`; there is no Intel simulator target (`iosX64`).
+For Web, a browser is required. Gradle is configured for Kotlin/JS; there is no Wasm target.
 
-## Создание своего проекта
+## Creating your own project
 
-1. Склонируйте шаблон в каталог нового приложения:
+1. Clone the template into a new application directory:
 
    ```bash
    git clone https://github.com/alad1nks/start-kmp.git my-app
    cd my-app
    ```
 
-2. Создайте свой пустой репозиторий и замените `origin` (подставьте свой URL):
+2. Create an empty repository of your own and replace `origin` with its URL:
 
    ```bash
    git remote set-url origin https://github.com/YOUR_ACCOUNT/YOUR_REPOSITORY.git
    ```
 
-   Такой способ сохраняет историю шаблона. До первого push адаптируйте или удалите workflow-файлы,
-   описанные в разделе «GitHub Actions».
+   This preserves the template's Git history. Before the first push, adapt or remove the workflows
+   described in the GitHub Actions section.
 
-3. Переименуйте приложение по таблице ниже. Например, используйте `myapp` как имя проекта
-   и `com.example.myapp` как базовый пакет. Для Kotlin-пакетов удобно использовать рефакторинг IDE,
-   чтобы вместе с объявлениями обновить импорты и каталоги исходников.
+3. Rename the application using the table below. For example, use `myapp` as the project name
+   and `com.example.myapp` as the base package. IDE refactoring can update Kotlin package declarations,
+   imports, and source directories together.
 
-| Что заменить | Где |
+| What to replace | Location |
 | --- | --- |
 | `rootProject.name = "startkmp"` | [settings.gradle.kts](settings.gradle.kts) |
-| `com.alad1nks.startkmp`: пакеты, импорты и соответствующие каталоги | Kotlin-исходники во всех модулях |
-| `namespace` во всех Android/KMP-модулях; `applicationId`, `versionCode`, `versionName` приложения | Модульные `build.gradle.kts`, в том числе [androidApp/build.gradle.kts](androidApp/build.gradle.kts) |
-| Android-название и иконки | [strings.xml](androidApp/src/main/res/values/strings.xml), ресурсы `mipmap*` и `drawable*` в `androidApp/src/main/res` |
-| `PRODUCT_NAME`, `PRODUCT_BUNDLE_IDENTIFIER`, `TEAM_ID`, версии | [Config.xcconfig](iosApp/Configuration/Config.xcconfig) |
-| Ссылки на `startkmp.app`, иконка iOS | [project.pbxproj](iosApp/iosApp.xcodeproj/project.pbxproj), [AppIcon.appiconset](iosApp/iosApp/Assets.xcassets/AppIcon.appiconset) |
-| Desktop `mainClass`, `packageName`, `packageVersion` | [desktopApp/build.gradle.kts](desktopApp/build.gradle.kts) |
-| Заголовок окна Desktop | [main.kt](desktopApp/src/main/kotlin/com/alad1nks/startkmp/main.kt) |
-| Заголовок страницы Web | [index.html](webApp/src/webMain/resources/index.html) |
-| Имя файла настроек `startkmp.preferences_pb` | [StorageDataStoreFileName.kt](core/storage/datastore/src/commonMain/kotlin/com/alad1nks/startkmp/core/storage/datastore/StorageDataStoreFileName.kt) |
-| Репозиторий публикации, пути и имена артефактов, автор коммитов | [.github/workflows](.github/workflows) |
+| `com.alad1nks.startkmp`: packages, imports, and matching directories | Kotlin sources across all modules |
+| `namespace` in all Android/KMP modules; application `applicationId`, `versionCode`, and `versionName` | Module `build.gradle.kts` files, including [androidApp/build.gradle.kts](androidApp/build.gradle.kts) |
+| Android application name and icons | [strings.xml](androidApp/src/main/res/values/strings.xml), `mipmap*` and `drawable*` resources in `androidApp/src/main/res` |
+| `PRODUCT_NAME`, `PRODUCT_BUNDLE_IDENTIFIER`, `TEAM_ID`, and versions | [Config.xcconfig](iosApp/Configuration/Config.xcconfig) |
+| References to `startkmp.app` and the iOS icon | [project.pbxproj](iosApp/iosApp.xcodeproj/project.pbxproj), [AppIcon.appiconset](iosApp/iosApp/Assets.xcassets/AppIcon.appiconset) |
+| Desktop `mainClass`, `packageName`, and `packageVersion` | [desktopApp/build.gradle.kts](desktopApp/build.gradle.kts) |
+| Desktop window title | [main.kt](desktopApp/src/main/kotlin/com/alad1nks/startkmp/main.kt) |
+| Web page title | [index.html](webApp/src/webMain/resources/index.html) |
+| Settings file name `startkmp.preferences_pb` | [StorageDataStoreFileName.kt](core/storage/datastore/src/commonMain/kotlin/com/alad1nks/startkmp/core/storage/datastore/StorageDataStoreFileName.kt) |
+| Publishing repository, artifact paths and names, and commit author | [.github/workflows](.github/workflows) |
 
-В iOS bundle identifier сейчас используется `com.alad1nks.startkmp.startkmp$(TEAM_ID)` —
-задайте свой идентификатор явно. `TEAM_ID` используется также для подписи приложения.
+The iOS bundle identifier currently uses `com.alad1nks.startkmp.startkmp$(TEAM_ID)`;
+set your own identifier explicitly. `TEAM_ID` is also used for application signing.
 
-Импорты ресурсов в `App.kt` сейчас начинаются с `startkmp.shared.generated.resources`.
-После изменения имени проекта синхронизируйте Gradle и обновите импорты под сгенерированный пакет.
-Сгенерированные файлы в `build/` редактировать не нужно.
+Resource imports in `App.kt` currently start with `startkmp.shared.generated.resources`.
+After changing the project name, sync Gradle and update the imports to match the generated package.
+Do not edit generated files in `build/`.
 
-Названия модулей `shared`, `androidApp`, `desktopApp`, `webApp` и framework `Shared` можно сохранить.
-Если переименовываете `Shared`, согласованно измените `baseName` в `shared/build.gradle.kts`
-и `import Shared` в `iosApp/iosApp/ContentView.swift`. При переименовании `webApp` проверьте также
-имя скрипта `webApp.js` в HTML, а при переименовании `shared` — Gradle-команду в build phase Xcode.
+You can keep the module names `shared`, `androidApp`, `desktopApp`, and `webApp`, and the framework name `Shared`.
+If you rename `Shared`, update both `baseName` in `shared/build.gradle.kts`
+and `import Shared` in `iosApp/iosApp/ContentView.swift`. If you rename `webApp`, also check
+its `webApp.js` script reference in HTML. If you rename `shared`, update the Gradle command in the Xcode build phase.
 
-4. Проверьте оставшиеся упоминания исходного проекта (команда использует ripgrep):
+4. Check for remaining references to the original project using ripgrep:
 
    ```bash
    rg -n --hidden -g '!.git' -g '!**/build/**' -g '!.gradle' -g '!.kotlin' \
      'startkmp|start-kmp|alad1nks' .
    ```
 
-5. Синхронизируйте проект в IDE, соберите нужные платформы и замените демонстрационный экран своим.
-   Обновите этот README под новое приложение.
+5. Sync the project in your IDE, build the platforms you need, and replace the demo screen with your own.
+   Update this README for your application.
 
-## Запуск и сборка
+## Running and building
 
-Команды выполняются из корня репозитория. На Windows используйте `gradlew.bat` вместо `./gradlew`.
-Если в Unix потерян исполняемый бит, выполните `chmod +x gradlew`.
-Команды ниже соответствуют настроенным модулям и плагинам; их выполнение зависит от установленного SDK/JDK.
+Run commands from the repository root. On Windows, use `gradlew.bat` instead of `./gradlew`.
+If the executable bit is missing on Unix, run `chmod +x gradlew`.
+The commands below match the configured modules and plugins; they require the appropriate SDK/JDK installation.
 
 ### Android
 
@@ -137,11 +137,11 @@ Kotlin 2.4.20 полностью проверен с Gradle до 9.7.0 и AGP д
 ```
 
 APK: `androidApp/build/outputs/apk/debug/androidApp-debug.apk`.
-Для запуска выберите модуль `androidApp` и устройство/эмулятор в Android Studio либо установите сборку
-на подключённое устройство через `./gradlew :androidApp:installDebug`.
+To run the app, select the `androidApp` module and a device or emulator in Android Studio,
+or install the build on a connected device with `./gradlew :androidApp:installDebug`.
 
-В `androidApp/build.gradle.kts` пока нет release signing configuration.
-Подпись нужно настроить отдельно до выпуска приложения; переменные `SIGNING_*` из CI сейчас в сборке не читаются.
+There is no release signing configuration in `androidApp/build.gradle.kts` yet.
+Configure signing before publishing; the build currently does not read the `SIGNING_*` variables supplied by CI.
 
 ### Desktop
 
@@ -149,11 +149,11 @@ APK: `androidApp/build/outputs/apk/debug/androidApp-debug.apk`.
 ./gradlew :desktopApp:run
 ```
 
-В настройках дистрибутивов перечислены DMG, MSI и DEB.
-Пакет для текущей ОС собирается командой `./gradlew :desktopApp:packageDistributionForCurrentOS`;
-результаты находятся в `desktopApp/build/compose/binaries`.
-Каждый формат следует собирать на соответствующей ОС.
-Плагин Compose Hot Reload в текущей конфигурации не подключён, поэтому команда `hotRun` не входит в инструкции.
+The distribution configuration lists DMG, MSI, and DEB formats.
+Build a package for the current OS with `./gradlew :desktopApp:packageDistributionForCurrentOS`;
+output is placed in `desktopApp/build/compose/binaries`.
+Build each format on its corresponding OS.
+The Compose Hot Reload plugin is not applied in the current configuration, so these instructions do not use `hotRun`.
 
 ### Web
 
@@ -161,51 +161,51 @@ APK: `androidApp/build/outputs/apk/debug/androidApp-debug.apk`.
 ./gradlew :webApp:jsBrowserDevelopmentRun
 ```
 
-Для production-сборки:
+For a production build:
 
 ```bash
 ./gradlew :webApp:jsBrowserDistribution
 ```
 
-Статические файлы сборки находятся в `webApp/build/dist/js/productionExecutable`.
-Точка входа и HTML расположены в `webApp/src/webMain`.
+Static build output is placed in `webApp/build/dist/js/productionExecutable`.
+The entry point and HTML are in `webApp/src/webMain`.
 
 ### iOS
 
-Откройте [iosApp/iosApp.xcodeproj](iosApp/iosApp.xcodeproj) в Xcode, выберите схему `iosApp`
-и устройство или ARM64-симулятор. Для запуска на устройстве настройте команду разработчика и bundle identifier
-в `Config.xcconfig`. Затем запустите приложение из Xcode.
+Open [iosApp/iosApp.xcodeproj](iosApp/iosApp.xcodeproj) in Xcode, select the `iosApp` scheme,
+and choose a device or ARM64 simulator. To run on a device, configure the development team and bundle identifier
+in `Config.xcconfig`. Then run the application from Xcode.
 
-Build phase `Compile Kotlin Framework` вызывает `:shared:embedAndSignAppleFrameworkForXcode`.
-Общий UI экспортируется в статическом framework `Shared`, который подключён из SwiftUI.
-Отдельная проверка сборки framework на macOS:
+The `Compile Kotlin Framework` build phase calls `:shared:embedAndSignAppleFrameworkForXcode`.
+The shared UI is exported as the static `Shared` framework, which is integrated through SwiftUI.
+To build the framework separately on macOS:
 
 ```bash
 ./gradlew :shared:linkDebugFrameworkIosSimulatorArm64
 ./gradlew :shared:linkReleaseFrameworkIosArm64
 ```
 
-Эти команды собирают framework; готовое iOS-приложение и архив для публикации собираются в Xcode.
+These commands build the framework. Build the complete iOS application and distribution archive in Xcode.
 
-## Устройство проекта
+## Project structure
 
-| Модуль / каталог | Назначение |
+| Module / directory | Purpose |
 | --- | --- |
-| [androidApp](androidApp) | Android-приложение, `MainActivity`, манифест и ресурсы лаунчера |
-| [iosApp](iosApp) | Xcode-проект и SwiftUI-обёртка над `MainViewController` |
-| [desktopApp](desktopApp) | JVM-точка входа, окно и настройки установщиков |
-| [webApp](webApp) | Браузерная точка входа `ComposeViewport`, HTML и CSS |
-| [shared](shared) | Общий `App`, демонстрационный UI, `MainViewModel`, сборка DI и платформенные адаптеры |
-| [core/model](core/model) | Общие модели, сейчас `Language` |
-| [core/domain](core/domain) | `GetDarkTheme`, `SetDarkTheme`, `GetLanguage`, `SetLanguage` и их реализации |
-| [core/data](core/data) | `SettingsRepository`, преобразование сохранённого кода языка в модель |
-| [core/storage/common](core/storage/common) | Контракты `AppPreferences`, `Storage` и общая реализация `StorageImpl` |
-| [core/storage/datastore](core/storage/datastore) | DataStore Preferences для Android, iOS и JVM |
-| [core/storage/js](core/storage/js) | Реализация `AppPreferences` поверх браузерного `localStorage` |
-| [core/designsystem](core/designsystem) | `AppTheme` и палитры Material 3 |
-| [resources](resources) | Общие строковые ресурсы и заготовка `AppResource` |
+| [androidApp](androidApp) | Android application, `MainActivity`, manifest, and launcher resources |
+| [iosApp](iosApp) | Xcode project and SwiftUI wrapper around `MainViewController` |
+| [desktopApp](desktopApp) | JVM entry point, window, and installer configuration |
+| [webApp](webApp) | Browser entry point using `ComposeViewport`, HTML, and CSS |
+| [shared](shared) | Shared `App`, demo UI, `MainViewModel`, DI setup, and platform adapters |
+| [core/model](core/model) | Shared models, currently `Language` |
+| [core/domain](core/domain) | `GetDarkTheme`, `SetDarkTheme`, `GetLanguage`, `SetLanguage`, and their implementations |
+| [core/data](core/data) | `SettingsRepository`, mapping stored language codes to the model |
+| [core/storage/common](core/storage/common) | `AppPreferences` and `Storage` contracts, and the shared `StorageImpl` implementation |
+| [core/storage/datastore](core/storage/datastore) | DataStore Preferences for Android, iOS, and JVM |
+| [core/storage/js](core/storage/js) | `AppPreferences` implementation backed by browser `localStorage` |
+| [core/designsystem](core/designsystem) | `AppTheme` and Material 3 color schemes |
+| [resources](resources) | Shared string resources and the `AppResource` placeholder |
 
-Поток обращения к настройкам:
+Settings access flow:
 
 ```text
 App → MainViewModel → GetDarkTheme / GetLanguage
@@ -217,100 +217,101 @@ App → MainViewModel → GetDarkTheme / GetLanguage
                                   └─ localStorage (JS)
 ```
 
-`core/domain` зависит от `core/data` и `core/model`; `core/data` — от `core/model` и `core/storage/common`.
-Конкретное хранилище подключается через платформенные зависимости `shared`.
+`core/domain` depends on `core/data` and `core/model`; `core/data` depends on `core/model` and `core/storage/common`.
+The concrete storage implementation is connected through platform-specific dependencies in `shared`.
 
-Общий код размещается в `src/commonMain`, платформенный — в `androidMain`, `iosMain`, `jvmMain`, `jsMain`.
-В `webApp` точка входа находится в `webMain`, а в `desktopApp` — в `main`.
-Для платформенных различий используются `expect`/`actual`: `getPlatform`, `LocalAppLocale`,
-`PlatformModules` и путь к файлу DataStore.
+Shared code lives in `src/commonMain`; platform code lives in `androidMain`, `iosMain`, `jvmMain`, and `jsMain`.
+The `webApp` entry point is in `webMain`, while the `desktopApp` entry point is in `main`.
+Platform differences use `expect`/`actual` declarations for `getPlatform`, `LocalAppLocale`,
+`PlatformModules`, and the DataStore file path.
 
-`App()` создаёт `KoinApplication` и подключает `CommonModules + PlatformModules`.
-Общие модули регистрируют ViewModel, сценарии использования, репозиторий и `Storage`;
-платформенные — реализацию `AppPreferences`.
+`App()` creates a `KoinApplication` and loads `CommonModules + PlatformModules`.
+Common modules register the ViewModel, use cases, repository, and `Storage`;
+platform modules register the `AppPreferences` implementation.
 
-### Тема, язык и сохранение настроек
+### Theme, language, and settings persistence
 
-`MainViewModel` отдаёт потоки темы и языка. `App` применяет тему через `AppTheme`, а язык — через `LocalAppLocale`.
-Сценарии `SetDarkTheme` и `SetLanguage` уже зарегистрированы в Koin, но UI для их вызова нужно добавить.
+`MainViewModel` exposes theme and language flows. `App` applies the theme through `AppTheme`
+and the language through `LocalAppLocale`.
+The `SetDarkTheme` and `SetLanguage` use cases are already registered in Koin, but their UI still needs to be added.
 
-При отсутствии сохранённой темы `GetDarkThemeImpl` возвращает `false`: после чтения настроек выбирается светлая тема.
-Системная тема используется только как начальное значение при подписке в UI.
-Неизвестный или отсутствующий код языка преобразуется в `Language.SYSTEM`.
+When no theme is saved, `GetDarkThemeImpl` returns `false`, selecting the light theme after settings are read.
+The system theme is used only as the initial value when the UI subscribes.
+An unknown or missing language code maps to `Language.SYSTEM`.
 
-| Платформа | Где хранятся настройки |
+| Platform | Settings location |
 | --- | --- |
 | Android | `filesDir/startkmp.preferences_pb` |
-| iOS | Каталог Documents приложения, `startkmp.preferences_pb` |
+| iOS | The application's Documents directory, `startkmp.preferences_pb` |
 | Desktop | `java.io.tmpdir/startkmp.preferences_pb` |
-| Web | `localStorage` текущего origin, ключи `dark_theme` и `language` |
+| Web | `localStorage` for the current origin, using the `dark_theme` and `language` keys |
 
-Для Desktop перед выпуском приложения выберите постоянный каталог данных пользователя:
-временная папка может очищаться, а копии шаблона с прежним именем файла используют один путь.
-В Web приложения на одном origin используют одинаковые ключи — при необходимости добавьте префикс своего приложения.
+For Desktop, choose a persistent user data directory before releasing the application:
+the temporary directory may be cleared, and template copies that keep the same file name share the same path.
+On Web, applications on the same origin share these keys; add an application-specific prefix if needed.
 
-### Как развивать шаблон
+### Extending the template
 
-- Общий экран и его ViewModel добавляйте в `shared`; общие визуальные компоненты и тему — в `core/designsystem`.
-- Модели размещайте в `core/model`, сценарии использования — в `core/domain`, доступ к данным — в `core/data`.
-- Для новой настройки расширьте `Storage`/`StorageImpl`, репозиторий и сценарии использования.
-  Если достаточно строк и Boolean, существующий `AppPreferences` уже содержит нужные операции.
-- Регистрируйте зависимости в DI-модуле соответствующего слоя. Новый Koin-модуль подключайте через
-  `CommonModules` или платформенный `PlatformModules`; новый Gradle-модуль — через `settings.gradle.kts`.
-- Заполняйте строки в `resources/src/commonMain/composeResources/values/strings.xml`,
-  переводы — в `values-ru` и `values-kk`. При добавлении языка расширьте `Language` и добавьте каталог ресурсов.
-  Демонстрационная картинка пока хранится отдельно в `shared/src/commonMain/composeResources`.
+- Add shared screens and their ViewModels to `shared`; put shared UI components and themes in `core/designsystem`.
+- Put models in `core/model`, use cases in `core/domain`, and data access in `core/data`.
+- For a new setting, extend `Storage`/`StorageImpl`, the repository, and the use cases.
+  If strings and Booleans are sufficient, `AppPreferences` already provides the required operations.
+- Register dependencies in the DI module for the relevant layer. Connect new Koin modules through
+  `CommonModules` or the platform's `PlatformModules`; include new Gradle modules in `settings.gradle.kts`.
+- Add strings to `resources/src/commonMain/composeResources/values/strings.xml`,
+  with translations in `values-ru` and `values-kk`. For a new language, extend `Language` and add a resource directory.
+  The demo image is currently stored separately in `shared/src/commonMain/composeResources`.
 
-## Проверки
+## Checks
 
 ```bash
 ./gradlew ktlintCheck
 ./gradlew ktlintFormat
 ```
 
-Первая команда проверяет Kotlin-код, вторая исправляет форматирование и изменяет файлы.
-Правила находятся в [.editorconfig](.editorconfig); ktlint подключён ко всем Gradle-подпроектам.
-Версия CLI задаётся ключом `ktlint-cli` в каталоге версий независимо от версии Gradle-плагина `ktlint`.
+The first command checks Kotlin code; the second fixes formatting and modifies files.
+Rules are defined in [.editorconfig](.editorconfig); ktlint is applied to all Gradle subprojects.
+The `ktlint-cli` version catalog entry sets the CLI version independently of the `ktlint` Gradle plugin version.
 
-Для `commonTest` модуля `shared` настроена зависимость `kotlin-test`, но исходников тестов в репозитории пока нет.
-Общие тесты можно добавлять в `shared/src/commonTest/kotlin` и запускать на JVM:
+The `shared` module's `commonTest` source set has a `kotlin-test` dependency, but the repository has no test sources yet.
+Add shared tests to `shared/src/commonTest/kotlin` and run them on the JVM:
 
 ```bash
 ./gradlew :shared:jvmTest
 ```
 
-Для тестов в других модулях сначала добавьте соответствующие зависимости в их `build.gradle.kts`.
-Успешное выполнение задачи без тестовых исходников не означает наличие тестового покрытия.
+Before adding tests to other modules, configure the required dependencies in their `build.gradle.kts` files.
+A successful task with no test sources does not imply test coverage.
 
 ## GitHub Actions
 
-Текущие workflow-файлы содержат настройки исходного проекта и требуют изменений при клонировании.
-Они используют Amazon Corretto 21, как и критерии Gradle daemon, и следующие версии Actions:
+The current workflows contain settings for the original project and need adapting after cloning.
+They use Amazon Corretto 21, matching the Gradle daemon criteria, and the following Actions versions:
 `actions/checkout@v7.0.1`, `actions/setup-java@v6.0.1`,
 `actions/upload-artifact@v7.0.1`, `actions/download-artifact@v8.0.1`.
 
-Firebase в проекте не используется: его SDK, конфиги и секреты для сборок не нужны.
-JS-проверка запускает `:webApp:jsBrowserProductionWebpack` без подготовки внешних конфигов.
+Firebase is not used in this project: its SDK, configuration files, and secrets are not required for builds.
+The JS check runs `:webApp:jsBrowserProductionWebpack` without preparing external configuration files.
 
-| Workflow | Триггер | Что описано |
+| Workflow | Trigger | Configured behavior |
 | --- | --- | --- |
-| [pr-checks.yml](.github/workflows/pr-checks.yml) | PR в `main` или `master` | Сборки Android, iOS framework, JS, JVM и ktlint |
-| [build-and-deploy.yml](.github/workflows/build-and-deploy.yml) | Push в `main` | Release APK и коммит артефакта в `alad1nks/alad1nks.github.io` |
-| [release.yml](.github/workflows/release.yml) | Push в `release/*` | Release AAB и коммит артефакта в тот же внешний репозиторий |
+| [pr-checks.yml](.github/workflows/pr-checks.yml) | PR targeting `main` or `master` | Android, iOS framework, JS, and JVM builds, plus ktlint |
+| [build-and-deploy.yml](.github/workflows/build-and-deploy.yml) | Push to `main` | Release APK and an artifact commit to `alad1nks/alad1nks.github.io` |
+| [release.yml](.github/workflows/release.yml) | Push to `release/*` | Release AAB and an artifact commit to the same external repository |
 
-Перед включением CI в своём проекте:
+Before enabling CI for your project:
 
-1. Замените или удалите `post-build`, публикующий файлы в `alad1nks/alad1nks.github.io`.
-   Обновите имя и email автора коммитов, пути `startkmp` и имена артефактов.
-2. При изменении JVM проекта согласованно обновляйте Java в CI и критерии в `gradle-daemon-jvm.properties`.
-3. Настройте Android release signing и реальные пути выходных файлов. Сейчас workflows декодируют keystore
-   и передают `SIGNING_*`, но Gradle их не использует; ожидаемый подписанный APK таким способом не создаётся.
-4. Уточните задачи по модулям: для JVM-приложения используйте `:desktopApp:jar` или задачу упаковки,
-   для общего JVM-кода — `:shared:jvmJar`. Текущий вызов `jvmJar` не проверяет Desktop-точку входа.
-   Сборка `linkReleaseFrameworkIosArm64` проверяет framework, а не SwiftUI-приложение целиком.
+1. Replace or remove `post-build`, which publishes files to `alad1nks/alad1nks.github.io`.
+   Update the commit author's name and email, `startkmp` paths, and artifact names.
+2. When changing the project's JVM, update both Java in CI and the criteria in `gradle-daemon-jvm.properties`.
+3. Configure Android release signing and the actual output file paths. The workflows currently decode a keystore
+   and pass `SIGNING_*` variables, but Gradle does not use them; this does not produce the expected signed APK.
+4. Use module-specific tasks: `:desktopApp:jar` or a packaging task for the JVM application,
+   and `:shared:jvmJar` for shared JVM code. The current `jvmJar` invocation does not check the Desktop entry point.
+   `linkReleaseFrameworkIosArm64` builds the framework, not the complete SwiftUI application.
 
-В существующих workflows используются секреты `KEYSTORE_BASE64`, `KEY_ALIAS`, `KEY_PASSWORD`,
-`KEYSTORE_PASSWORD` и `ACCESS_TOKEN`.
-Они относятся к этим сценариям CI; для локальной debug-сборки шаблона они не нужны.
-Если сохраняете release-сценарии, добавьте keystore и приватные конфиги в `.gitignore`
-до создания таких файлов локально — сейчас специальных правил для них нет.
+The existing workflows use the `KEYSTORE_BASE64`, `KEY_ALIAS`, `KEY_PASSWORD`,
+`KEYSTORE_PASSWORD`, and `ACCESS_TOKEN` secrets.
+These are specific to those CI workflows; local debug builds of the template do not require them.
+If you keep the release workflows, add keystores and private configuration files to `.gitignore`
+before creating them locally; there are currently no dedicated ignore rules for them.
