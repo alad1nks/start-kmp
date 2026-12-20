@@ -304,7 +304,7 @@ The JS check runs `:webApp:jsBrowserProductionWebpack` without preparing externa
 | Workflow | Trigger | Configured behavior |
 | --- | --- | --- |
 | [pr-checks.yml](.github/workflows/pr-checks.yml) | PR targeting `main` or `master` | Android, iOS framework, JS, and JVM builds, screenshot tests and ktlint |
-| [build-and-deploy.yml](.github/workflows/build-and-deploy.yml) | Push to `main` | Release APK and an artifact commit to `alad1nks/alad1nks.github.io` |
+| [build-and-deploy.yml](.github/workflows/build-and-deploy.yml) | Manual run on any branch | Publish the signed APK to `startkmp/<branch>/startkmp.apk` in `alad1nks/alad1nks.github.io` |
 | [release.yml](.github/workflows/release.yml) | Push to `release/*` | Release AAB and an artifact commit to the same external repository |
 
 Before enabling CI for your project:
@@ -312,8 +312,8 @@ Before enabling CI for your project:
 1. Replace or remove `post-build`, which publishes files to `alad1nks/alad1nks.github.io`.
    Update the commit author's name and email, `startkmp` paths, and artifact names.
 2. When changing the project's JVM, update both Java in CI and the criteria in `gradle-daemon-jvm.properties`.
-3. Configure Android release signing and the actual output file paths. The workflows currently decode a keystore
-   and pass `SIGNING_*` variables, but Gradle does not use them; this does not produce the expected signed APK.
+3. Check signing and output paths. The manual APK workflow signs the unsigned release with `apksigner`.
+   The AAB workflow still passes `SIGNING_*` variables that Gradle does not use.
 4. Use module-specific tasks: `:desktopApp:jar` or a packaging task for the JVM application,
    and `:shared:jvmJar` for shared JVM code. The current `jvmJar` invocation does not check the Desktop entry point.
    `linkReleaseFrameworkIosArm64` builds the framework, not the complete SwiftUI application.
