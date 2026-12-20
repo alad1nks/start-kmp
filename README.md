@@ -19,40 +19,38 @@ The GitHub Actions workflows need adapting before use in a new repository.
 
 ## Environment
 
-Dependencies were checked on October 4, 2026 against Google Maven, Maven Central, the Gradle Plugin Portal,
-and official releases. The project uses the latest stable versions as of that date; alpha, beta, and RC releases
-are excluded. The source of truth for dependency versions is
-[gradle/libs.versions.toml](gradle/libs.versions.toml).
+The library and Gradle plugin versions below were checked against Google Maven, Maven Central,
+the Gradle Plugin Portal, and official releases on December 20, 2026. The project uses stable releases.
+See [gradle/libs.versions.toml](gradle/libs.versions.toml) for the version catalog.
 
 | Component | Project version |
 | --- | --- |
-| Kotlin (including Compose Compiler and kotlin-test) | 2.4.20 |
-| Compose Multiplatform | 1.12.1 |
-| Material 3 | 1.9.0 |
-| Android Gradle Plugin | 9.4.1 |
-| Gradle Wrapper | 9.8.0 |
+| Kotlin (including Compose Compiler and kotlin-test) | 2.5.0 |
+| Compose Multiplatform | 1.13.0 |
+| Material 3 | 1.13.0 |
+| Android Gradle Plugin | 9.5.3 |
+| Gradle Wrapper | 9.9.4 |
 | Gradle daemon JVM | Amazon JDK 21 |
-| Android SDK | compile/target 37, min 28 |
+| Android SDK | compile 37.1, target 37, min 28 |
 | iOS deployment target | 18.2 |
-| Koin / DataStore / Coroutines | 4.2.2 / 1.2.1 / 1.11.0 |
-| AndroidX Activity | 1.13.0 |
+| Koin / DataStore / Coroutines | 4.2.2 / 1.3.0 / 1.11.0 |
+| AndroidX Activity | 1.13.1 |
 | JetBrains Lifecycle | 2.11.0 |
-| Kotlin Wrappers (kotlin-browser) | 2026.9.3 |
-| ktlint Gradle plugin / ktlint CLI | 14.2.0 / 1.8.0 |
+| Kotlin Wrappers (kotlin-browser) | 2026.12.3 |
+| ktlint Gradle plugin / ktlint CLI | 15.0.1 / 1.8.0 |
 | Foojay resolver convention | 1.0.0 |
 
-Material 3 is versioned separately from Compose Multiplatform: `1.9.0` is the latest stable release of the
-[Material 3 artifact](https://repo.maven.apache.org/maven2/org/jetbrains/compose/material3/material3/maven-metadata.xml)
-as of the dependency check above. Koin module versions are aligned through its BOM. The ktlint engine version
-is set explicitly: updating the Gradle plugin alone does not guarantee an update to its CLI.
+The catalog pins [Material 3](https://repo.maven.apache.org/maven2/org/jetbrains/compose/material3/material3/maven-metadata.xml)
+separately from Compose Multiplatform. The Koin BOM aligns the Koin modules.
+The catalog also pins the ktlint CLI independently of the Gradle plugin.
 
 To check for updates, use the official releases for [Kotlin](https://kotlinlang.org/docs/releases.html),
 [Compose Multiplatform](https://github.com/JetBrains/compose-multiplatform/releases),
 [AGP](https://developer.android.com/build/releases/about-agp), and
 [the current Gradle release](https://services.gradle.org/versions/current).
 According to the [Kotlin compatibility table](https://kotlinlang.org/docs/gradle-configure-project.html),
-Kotlin 2.4.20 is fully tested with Gradle up to 9.7.0 and AGP up to 9.3.1.
-This project uses the newer stable Gradle 9.8.0 and AGP 9.4.1 releases, outside that fully supported range.
+Kotlin 2.5.0 fully supports Gradle up to 9.8.1 and AGP up to 9.4.1.
+This project uses Gradle 9.9.4 and AGP 9.5.3, which are outside that range.
 Verify builds for all targets when making further updates.
 
 Git and an installed JDK are required. Gradle daemon JVM criteria are defined in
@@ -60,7 +58,7 @@ Git and an installed JDK are required. Gradle daemon JVM criteria are defined in
 If a matching JVM is unavailable, Gradle can download it using the URLs in that file; the first build needs network access.
 The Android setting `jvmTarget = JVM_11` controls bytecode compatibility, not the JVM used to run Gradle.
 
-For Android, install the Android SDK with API 37 and configure its path in Android Studio
+For Android, install Android SDK Platform 37.1 and configure the SDK path in Android Studio
 or through `sdk.dir` in a local `local.properties` file, which is excluded from Git.
 For iOS, use macOS and Xcode with an SDK that supports the project's deployment target.
 The configured targets are `iosArm64` and `iosSimulatorArm64`; there is no Intel simulator target (`iosX64`).

@@ -10,7 +10,7 @@ actual object LocalAppLocale {
     private var default: Locale? = null
 
     actual val current: String
-        get() = Locale.getDefault().toString()
+        @Composable get() = Locale.getDefault().toString()
 
     @Composable
     actual infix fun provides(value: String?): ProvidedValue<*> {
