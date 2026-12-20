@@ -6,7 +6,7 @@ on:
 
 jobs:
   screenshots:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     permissions:
       contents: read
     steps:
@@ -28,7 +28,7 @@ jobs:
           if-no-files-found: error
 
   build-android:
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     steps:
       - name: Checkout code
         uses: actions/checkout@v7.0.1
@@ -64,7 +64,7 @@ jobs:
         run: ./gradlew linkReleaseFrameworkIosArm64
 
   build-js:
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     steps:
       - name: Checkout code
         uses: actions/checkout@v7.0.1
@@ -82,7 +82,7 @@ jobs:
         run: ./gradlew :webApp:jsBrowserProductionWebpack
 
   build-jvm:
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     steps:
       - name: Checkout code
         uses: actions/checkout@v7.0.1
@@ -100,7 +100,7 @@ jobs:
         run: ./gradlew jvmJar
 
   lint:
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     steps:
       - name: Checkout code
         uses: actions/checkout@v7.0.1

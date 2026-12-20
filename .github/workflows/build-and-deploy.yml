@@ -6,7 +6,7 @@ on:
 jobs:
   build:
     if: github.ref_type == 'branch'
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
 
     steps:
       - name: Check out code
@@ -26,15 +26,15 @@ jobs:
 
       - name: Build signed APK
         env:
-          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
-          SIGNING_STORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          SIGNING_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          SIGNING_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           umask 077
           trap 'rm -f release-key.jks' EXIT
-          printf '%s' "${KEYSTORE_BASE64:?Missing KEYSTORE_BASE64}" | base64 --decode > release-key.jks
-          unset KEYSTORE_BASE64
+          printf '%s' "${ANDROID_KEYSTORE_BASE64:?Missing ANDROID_KEYSTORE_BASE64}" | base64 --decode > release-key.jks
+          unset ANDROID_KEYSTORE_BASE64
           ./gradlew --no-configuration-cache :androidApp:assembleRelease
           mv androidApp/build/outputs/apk/release/androidApp-release.apk startkmp.apk
 
@@ -47,7 +47,7 @@ jobs:
 
   post-build:
     needs: build
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     steps:
       - name: Checkout io repository
         uses: actions/checkout@v7.0.1

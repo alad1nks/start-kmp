@@ -141,7 +141,7 @@ To run the app, select the `androidApp` module and a device or emulator in Andro
 or install the build on a connected device with `./gradlew :androidApp:installDebug`.
 
 Release builds require `release-key.jks` in the repository root.
-Gradle reads `SIGNING_STORE_PASSWORD`, `SIGNING_KEY_ALIAS` and `SIGNING_KEY_PASSWORD` from the environment.
+Gradle reads `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD` from the environment.
 See [Mobile releases](#mobile-releases) for CI setup.
 
 ### Desktop
@@ -358,8 +358,8 @@ to the manual Android CI workflow. Local debug builds need none of these secrets
 
 | Secret | Value |
 | --- | --- |
-| `KEYSTORE_BASE64` | Base64 of the Android release keystore |
-| `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD` | Keystore password, signing alias and key password |
+| `ANDROID_KEYSTORE_BASE64` | Base64 of the Android release keystore |
+| `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` | Keystore password, signing alias and key password |
 | `ACCESS_TOKEN` | Token with write access to contents of the Android publishing repository |
 | `IOS_DISTRIBUTION_CERTIFICATE_BASE64` | Base64 of the Apple Distribution certificate and private key exported together as a password-protected `.p12` |
 | `IOS_DISTRIBUTION_CERTIFICATE_PASSWORD` | Password for the `.p12` |
