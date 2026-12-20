@@ -271,15 +271,25 @@ The first command checks Kotlin code; the second fixes formatting and modifies f
 Rules are defined in [.editorconfig](.editorconfig); ktlint is applied to all Gradle subprojects.
 The `ktlint-cli` version catalog entry sets the CLI version independently of the `ktlint` Gradle plugin version.
 
-The `shared` module's `commonTest` source set has a `kotlin-test` dependency, but the repository has no test sources yet.
-Add shared tests to `shared/src/commonTest/kotlin` and run them on the JVM:
+Add cross-platform tests to `shared/src/commonTest/kotlin` using `kotlin-test` and run them on the JVM:
 
 ```bash
 ./gradlew :shared:jvmTest
 ```
 
 Before adding tests to other modules, configure the required dependencies in their `build.gradle.kts` files.
-A successful task with no test sources does not imply test coverage.
+
+### Screenshot tests
+
+GitHub Actions is the only place to generate screenshots. Local `:shared:jvmTest` runs compile the
+screenshot tests and skip rendering. The PR job runs the shared Compose UI on the JVM at 360 × 640
+in light and dark themes, before and after clicking the button. It compares every pixel against
+the PNGs in `shared/src/jvmTest/screenshots/`.
+
+Missing or changed images fail the check. To update baselines for an intentional UI change,
+download the **screenshots** artifact from the PR checks run, review the images, and copy the
+accepted PNGs unchanged into `shared/src/jvmTest/screenshots/`. Commit them to the PR branch.
+The next run verifies the new baselines. See [AGENTS.md](AGENTS.md) for agent instructions.
 
 ## GitHub Actions
 
@@ -293,7 +303,7 @@ The JS check runs `:webApp:jsBrowserProductionWebpack` without preparing externa
 
 | Workflow | Trigger | Configured behavior |
 | --- | --- | --- |
-| [pr-checks.yml](.github/workflows/pr-checks.yml) | PR targeting `main` or `master` | Android, iOS framework, JS, and JVM builds, plus ktlint |
+| [pr-checks.yml](.github/workflows/pr-checks.yml) | PR targeting `main` or `master` | Android, iOS framework, JS, and JVM builds, screenshot tests and ktlint |
 | [build-and-deploy.yml](.github/workflows/build-and-deploy.yml) | Manual run on any branch | Publish the signed APK to `startkmp/<branch>/startkmp.apk` in `alad1nks/alad1nks.github.io` |
 | [release.yml](.github/workflows/release.yml) | Push to `release/*` | Release AAB and an artifact commit to the same external repository |
 
