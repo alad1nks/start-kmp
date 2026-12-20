@@ -111,6 +111,8 @@ You can keep the module names `shared`, `androidApp`, `desktopApp`, and `webApp`
 If you rename `Shared`, update both `baseName` in `shared/build.gradle.kts`
 and `import Shared` in `iosApp/iosApp/ContentView.swift`. If you rename `webApp`, also check
 its `webApp.js` script reference in HTML. If you rename `shared`, update the Gradle command in the Xcode build phase.
+Keep the framework name and path in [configure_ios_release.py](.github/scripts/configure_ios_release.py)
+in sync with both names.
 
 4. Check for remaining references to the original project using ripgrep:
 
@@ -138,8 +140,9 @@ APK: `androidApp/build/outputs/apk/debug/androidApp-debug.apk`.
 To run the app, select the `androidApp` module and a device or emulator in Android Studio,
 or install the build on a connected device with `./gradlew :androidApp:installDebug`.
 
-There is no release signing configuration in `androidApp/build.gradle.kts` yet.
-Configure signing before publishing; the build currently does not read the `SIGNING_*` variables supplied by CI.
+Gradle signs release APKs and bundles when `SIGNING_STORE_FILE` points to a keystore.
+It reads `SIGNING_STORE_PASSWORD`, `SIGNING_KEY_ALIAS` and `SIGNING_KEY_PASSWORD` from the environment.
+With no keystore path, release builds stay unsigned. See [Mobile releases](#mobile-releases) for CI setup.
 
 ### Desktop
 
@@ -305,7 +308,8 @@ The JS check runs `:webApp:jsBrowserProductionWebpack` without preparing externa
 | --- | --- | --- |
 | [pr-checks.yml](.github/workflows/pr-checks.yml) | PR targeting `main` or `master` | Android, iOS framework, JS, and JVM builds, screenshot tests and ktlint |
 | [build-and-deploy.yml](.github/workflows/build-and-deploy.yml) | Manual run on any branch | Publish the signed APK to `startkmp/<branch>/startkmp.apk` in `alad1nks/alad1nks.github.io` |
-| [release.yml](.github/workflows/release.yml) | Push to `release/*` | Release AAB and an artifact commit to the same external repository |
+| [create-release-mobile.yml](.github/workflows/create-release-mobile.yml) | Manual run on `main` | Create the next version branch and start Release mobile |
+| [release-mobile.yml](.github/workflows/release-mobile.yml) | Dispatch on `release-mobile/X.Y` | Publish signed APK and AAB files and upload the iOS app to TestFlight |
 
 Before enabling CI for your project:
 
@@ -313,13 +317,60 @@ Before enabling CI for your project:
    Update the commit author's name and email, `startkmp` paths, and artifact names.
 2. When changing the project's JVM, update both Java in CI and the criteria in `gradle-daemon-jvm.properties`.
 3. Check signing and output paths. The manual APK workflow signs the unsigned release with `apksigner`.
-   The AAB workflow still passes `SIGNING_*` variables that Gradle does not use.
+   Release mobile signs both Android artifacts through Gradle.
 4. Use module-specific tasks: `:desktopApp:jar` or a packaging task for the JVM application,
    and `:shared:jvmJar` for shared JVM code. The current `jvmJar` invocation does not check the Desktop entry point.
    `linkReleaseFrameworkIosArm64` builds the framework, not the complete SwiftUI application.
 
-The existing workflows use the `KEYSTORE_BASE64`, `KEY_ALIAS`, `KEY_PASSWORD`,
-`KEYSTORE_PASSWORD`, and `ACCESS_TOKEN` secrets.
-These are specific to those CI workflows; local debug builds of the template do not require them.
-If you keep the release workflows, add keystores and private configuration files to `.gitignore`
-before creating them locally; there are currently no dedicated ignore rules for them.
+### Mobile releases
+
+Run **Actions → Create release mobile → Run workflow** on `main`. No version input is needed.
+The workflow creates `release-mobile/X.Y` from the latest `main` and commits the Android
+`versionName`, `versionCode` and iOS `MARKETING_VERSION` there. It leaves `main` unchanged.
+The built-in `GITHUB_TOKEN` needs `contents: write` and `actions: write`. Allow Actions to create
+`release-mobile/*` branches in your repository rules.
+
+- The next minor follows the largest numeric `release-mobile/X.Y` or legacy `release/X.Y` branch
+  (for example, `1.9` becomes `1.10`). With no release branches, the higher mobile version on `main`
+  is the starting point. The template's first release is `1.1` with Android code `2`.
+- Android uses one more than the highest code on those branches and `main`. Keep release branches
+  for version history. The workflow does not query app stores.
+- If the branch was pushed but dispatch failed, use **Re-run jobs** on the same creation run.
+  It reuses the branch if its tip is unchanged. For an existing branch, including a hotfix,
+  select it in **Release mobile → Run workflow**. Keep the two app versions aligned with the branch.
+  A new **Create release mobile** run allocates another version. Pushes alone never start releases.
+
+**Release mobile** runs the two platforms independently after checking the branch name.
+
+- Android runs unit tests and uploads `startkmp.apk` and `startkmp.aab` as `app-release`.
+  It commits both to `startkmp/release-X.Y/` on `main` in `alad1nks/alad1nks.github.io`.
+  Rebuilding a version updates only its directory. There is no Google Play upload.
+- iOS runs the shared simulator test task, checks the signing configuration, archives the app
+  and uploads the exported IPA to App Store Connect. Check processing and distribution in TestFlight.
+  The `ios-release-<run_number>-<run_attempt>` artifact retains the IPA, dSYMs and logs for 14 days.
+  The build number uses `(run_number // 100 + 1).(run_number % 100).run_attempt`.
+  Run 123 produces `2.23.1`, then `2.23.2` on retry. Retry the latest run to keep numbers increasing.
+
+#### Repository secrets
+
+Add these under **Settings → Secrets and variables → Actions**. The first three rows also apply
+to the manual Android CI workflow. Local debug builds need none of these secrets.
+
+| Secret | Value |
+| --- | --- |
+| `KEYSTORE_BASE64` | Base64 of the Android release keystore |
+| `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD` | Keystore password, signing alias and key password |
+| `ACCESS_TOKEN` | Token with write access to contents of the Android publishing repository |
+| `IOS_DISTRIBUTION_CERTIFICATE_BASE64` | Base64 of the Apple Distribution certificate and private key exported together as a password-protected `.p12` |
+| `IOS_DISTRIBUTION_CERTIFICATE_PASSWORD` | Password for the `.p12` |
+| `IOS_PROVISIONING_PROFILE_BASE64` | Base64 of the App Store Connect `.mobileprovision` for this bundle ID and certificate |
+| `APPLE_TEAM_ID` | Apple Developer team ID |
+| `APP_STORE_CONNECT_API_KEY_ID`, `APP_STORE_CONNECT_API_ISSUER_ID` | Key ID and issuer ID of a team API key with upload access |
+| `APP_STORE_CONNECT_API_KEY_BASE64` | Base64 of the matching `AuthKey_<KEY_ID>.p8` |
+
+Before the first upload, register the Release bundle ID and create its app in App Store Connect.
+Xcode resolves `com.alad1nks.startkmp.startkmp$(TEAM_ID)` to `com.alad1nks.startkmp.startkmp`
+with the template's empty `TEAM_ID`. Setting the signing team via `APPLE_TEAM_ID` leaves that ID intact.
+If you change [Config.xcconfig](iosApp/Configuration/Config.xcconfig), check the profile still matches.
+On macOS, use `base64 < /path/to/file | tr -d '\n' | pbcopy` for each Base64 secret.
+Keep private keys and their encoded values out of Git.
