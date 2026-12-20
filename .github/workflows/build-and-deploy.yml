@@ -24,22 +24,19 @@ jobs:
       - name: Run local tests
         run: ./gradlew test
 
-      - name: Build APK
-        run: ./gradlew :androidApp:assembleRelease
-
-      - name: Sign APK
+      - name: Build signed APK
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          SIGNING_STORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          SIGNING_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          keystore="$RUNNER_TEMP/startkmp-release-key.jks"
-          printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$keystore"
-          apksigner=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n 1)
-          "$apksigner" sign --ks "$keystore" --ks-key-alias "$KEY_ALIAS" \
-            --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEY_PASSWORD \
-            --out startkmp.apk androidApp/build/outputs/apk/release/androidApp-release-unsigned.apk
+          umask 077
+          trap 'rm -f release-key.jks' EXIT
+          printf '%s' "${KEYSTORE_BASE64:?Missing KEYSTORE_BASE64}" | base64 --decode > release-key.jks
+          unset KEYSTORE_BASE64
+          ./gradlew --no-configuration-cache :androidApp:assembleRelease
+          mv androidApp/build/outputs/apk/release/androidApp-release.apk startkmp.apk
 
       - name: Upload APK to GitHub
         uses: actions/upload-artifact@v7.0.1

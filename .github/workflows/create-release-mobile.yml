@@ -37,7 +37,7 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: Prepare version bump commit
+      - name: Prepare release branch
         id: prepare
         run: python .github/scripts/prepare_release.py
 

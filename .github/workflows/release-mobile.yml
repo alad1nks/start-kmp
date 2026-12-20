@@ -49,9 +49,8 @@ jobs:
           SIGNING_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           umask 077
-          export SIGNING_STORE_FILE="$RUNNER_TEMP/startkmp-release-key.jks"
-          trap 'rm -f "$SIGNING_STORE_FILE"' EXIT
-          printf '%s' "${KEYSTORE_BASE64:?Missing KEYSTORE_BASE64}" | base64 --decode > "$SIGNING_STORE_FILE"
+          trap 'rm -f release-key.jks' EXIT
+          printf '%s' "${KEYSTORE_BASE64:?Missing KEYSTORE_BASE64}" | base64 --decode > release-key.jks
           unset KEYSTORE_BASE64
           ./gradlew --no-configuration-cache :androidApp:assembleRelease :androidApp:bundleRelease
 

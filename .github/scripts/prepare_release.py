@@ -65,29 +65,32 @@ def prepare(run_id):
     android = git("show", f"origin/main:{ANDROID}", strip=False)
     ios = git("show", f"origin/main:{IOS}", strip=False)
     main_version = max(version_tuple(value(android, VERSION_NAME)), version_tuple(value(ios, MARKETING_VERSION)))
-    latest = releases[-1][0] if releases else main_version
-    next_version = (latest[0], latest[1] + 1)
-    if next_version < main_version:
-        raise ValueError("Next release version would be below main; reconcile release branches and main first")
+    next_version = main_version
+    code = int(value(android, VERSION_CODE))
+    if releases:
+        major, minor = releases[-1][0]
+        next_version = (major, minor + 1)
+        if next_version < main_version:
+            raise ValueError("Next release version would be below main; reconcile release branches and main first")
+        for _, ref in releases:
+            code = max(code, int(value(git("show", f"{ref}:{ANDROID}"), VERSION_CODE)))
+        code += 1
     version = ".".join(map(str, next_version))
-    codes = [int(value(android, VERSION_CODE))]
-    for _, ref in releases:
-        codes.append(int(value(git("show", f"{ref}:{ANDROID}"), VERSION_CODE)))
-    code = max(codes) + 1
     if code > 2100000000:
         raise ValueError("Android versionCode exceeds the Google Play limit")
-    updated_android = replace(replace(android, VERSION_NAME, version), VERSION_CODE, code)
-    updated_ios = replace(ios, MARKETING_VERSION, version)
     branch = f"release-mobile/{version}"
     git("switch", "--create", branch, "origin/main")
-    for path, contents in ((ANDROID, updated_android), (IOS, updated_ios)):
-        with Path(path).open("w", encoding="utf-8", newline="\n") as target:
-            target.write(contents)
-    git("add", "--", ANDROID, IOS)
+    if releases:
+        updated_android = replace(replace(android, VERSION_NAME, version), VERSION_CODE, code)
+        updated_ios = replace(ios, MARKETING_VERSION, version)
+        Path(ANDROID).write_text(updated_android, encoding="utf-8")
+        Path(IOS).write_text(updated_ios, encoding="utf-8")
+        git("add", "--", ANDROID, IOS)
+    # The first release keeps main's files unchanged but still needs a run marker for retries.
     git(
         "-c", "user.name=github-actions[bot]",
         "-c", "user.email=41898282+github-actions[bot]@users.noreply.github.com",
-        "commit", "-m", f"chore: bump release mobile version to {version}", "-m", marker,
+        "commit", "--allow-empty", "-m", f"chore: prepare mobile release {version}", "-m", marker,
     )
     return branch, version, True
 

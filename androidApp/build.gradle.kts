@@ -41,19 +41,28 @@ android {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
     }
-    val releaseSigning =
-        providers.environmentVariable("SIGNING_STORE_FILE").orNull?.let { keystore ->
-            signingConfigs.create("release") {
-                storeFile = file(keystore)
-                storePassword = providers.environmentVariable("SIGNING_STORE_PASSWORD").get()
-                keyAlias = providers.environmentVariable("SIGNING_KEY_ALIAS").get()
-                keyPassword = providers.environmentVariable("SIGNING_KEY_PASSWORD").get()
-            }
+    signingConfigs {
+        create("release") {
+            storeFile = file("../release-key.jks")
+            storePassword = System.getenv("SIGNING_STORE_PASSWORD")
+            keyAlias = System.getenv("SIGNING_KEY_ALIAS")
+            keyPassword = System.getenv("SIGNING_KEY_PASSWORD")
         }
+    }
     buildTypes {
-        getByName("release") {
-            signingConfig = releaseSigning
-            isMinifyEnabled = false
+        release {
+            signingConfig = signingConfigs.getByName("release")
+            isMinifyEnabled = true
+            isShrinkResources = true
+            isDebuggable = false
+
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
+        }
+        debug {
+            isDebuggable = true
         }
     }
     compileOptions {

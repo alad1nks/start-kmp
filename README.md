@@ -140,9 +140,9 @@ APK: `androidApp/build/outputs/apk/debug/androidApp-debug.apk`.
 To run the app, select the `androidApp` module and a device or emulator in Android Studio,
 or install the build on a connected device with `./gradlew :androidApp:installDebug`.
 
-Gradle signs release APKs and bundles when `SIGNING_STORE_FILE` points to a keystore.
-It reads `SIGNING_STORE_PASSWORD`, `SIGNING_KEY_ALIAS` and `SIGNING_KEY_PASSWORD` from the environment.
-With no keystore path, release builds stay unsigned. See [Mobile releases](#mobile-releases) for CI setup.
+Release builds require `release-key.jks` in the repository root.
+Gradle reads `SIGNING_STORE_PASSWORD`, `SIGNING_KEY_ALIAS` and `SIGNING_KEY_PASSWORD` from the environment.
+See [Mobile releases](#mobile-releases) for CI setup.
 
 ### Desktop
 
@@ -316,8 +316,7 @@ Before enabling CI for your project:
 1. Replace or remove `post-build`, which publishes files to `alad1nks/alad1nks.github.io`.
    Update the commit author's name and email, `startkmp` paths, and artifact names.
 2. When changing the project's JVM, update both Java in CI and the criteria in `gradle-daemon-jvm.properties`.
-3. Check signing and output paths. The manual APK workflow signs the unsigned release with `apksigner`.
-   Release mobile signs both Android artifacts through Gradle.
+3. Check signing and output paths. Both Android workflows use Gradle to sign release builds.
 4. Use module-specific tasks: `:desktopApp:jar` or a packaging task for the JVM application,
    and `:shared:jvmJar` for shared JVM code. The current `jvmJar` invocation does not check the Desktop entry point.
    `linkReleaseFrameworkIosArm64` builds the framework, not the complete SwiftUI application.
@@ -325,16 +324,17 @@ Before enabling CI for your project:
 ### Mobile releases
 
 Run **Actions → Create release mobile → Run workflow** on `main`. No version input is needed.
-The workflow creates `release-mobile/X.Y` from the latest `main` and commits the Android
-`versionName`, `versionCode` and iOS `MARKETING_VERSION` there. It leaves `main` unchanged.
+The workflow creates `release-mobile/X.Y` from the latest `main` and leaves `main` unchanged.
 The built-in `GITHUB_TOKEN` needs `contents: write` and `actions: write`. Allow Actions to create
 `release-mobile/*` branches in your repository rules.
 
-- The next minor follows the largest numeric `release-mobile/X.Y` or legacy `release/X.Y` branch
-  (for example, `1.9` becomes `1.10`). With no release branches, the higher mobile version on `main`
-  is the starting point. The template's first release is `1.1` with Android code `2`.
-- Android uses one more than the highest code on those branches and `main`. Keep release branches
-  for version history. The workflow does not query app stores.
+- With no numeric `release-mobile/X.Y` or legacy `release/X.Y` branches, the first release keeps
+  the versions from `main`. The template starts at `release-mobile/1.0` with Android `versionCode` 1.
+  An empty commit records the workflow run ID for retries.
+- Subsequent releases increment the highest release branch's minor version for both Android
+  `versionName` and iOS `MARKETING_VERSION`. Android `versionCode` increases by one from the highest
+  code on those branches and `main`. The second release is `1.1` with code 2.
+  Keep release branches for version history. The workflow does not query app stores.
 - If the branch was pushed but dispatch failed, use **Re-run jobs** on the same creation run.
   It reuses the branch if its tip is unchanged. For an existing branch, including a hotfix,
   select it in **Release mobile → Run workflow**. Keep the two app versions aligned with the branch.
