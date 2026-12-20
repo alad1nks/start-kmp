@@ -65,7 +65,7 @@ fun App() {
 
 @Composable
 @Preview
-private fun AppContent() {
+internal fun AppContent(greeting: () -> String = { Greeting().greet() }) {
     var showContent by remember { mutableStateOf(false) }
     Column(
         modifier =
@@ -79,13 +79,13 @@ private fun AppContent() {
             Text("Click me!")
         }
         AnimatedVisibility(showContent) {
-            val greeting = remember { Greeting().greet() }
+            val greetingText = remember { greeting() }
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Image(painterResource(Res.drawable.compose_multiplatform), null)
-                Text("Compose: $greeting")
+                Text("Compose: $greetingText")
             }
         }
     }

@@ -5,6 +5,28 @@ on:
     branches: [ main, master ]
 
 jobs:
+  screenshots:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-java@v6.0.1
+        with:
+          java-version: '21'
+          distribution: 'corretto'
+
+      - name: Verify shared UI screenshots
+        run: ./gradlew :shared:jvmTest --tests '*ScreenshotTest'
+
+      - name: Upload rendered screenshots
+        if: always()
+        uses: actions/upload-artifact@v7.0.1
+        with:
+          name: screenshots
+          path: shared/build/screenshots/*.png
+          if-no-files-found: error
+
   build-android:
     runs-on: macos-latest
     steps:
