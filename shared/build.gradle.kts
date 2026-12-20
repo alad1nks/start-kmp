@@ -85,9 +85,21 @@ kotlin {
         jvmMain.dependencies {
             implementation(projects.core.storage.datastore)
         }
+        jvmTest.dependencies {
+            implementation(libs.compose.uiTest)
+            implementation(libs.kotlinx.coroutines.swing)
+        }
     }
 }
 
 dependencies {
     androidRuntimeClasspath(libs.compose.uiTooling)
+}
+
+tasks.named<Test>("jvmTest") {
+    if (providers.environmentVariable("GITHUB_ACTIONS").orNull == "true") {
+        inputs.files(fileTree("src/jvmTest/screenshots"))
+        outputs.dir(layout.buildDirectory.dir("screenshots"))
+        systemProperty("java.awt.headless", "true")
+    }
 }
