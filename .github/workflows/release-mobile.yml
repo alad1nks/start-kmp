@@ -1,0 +1,144 @@
+name: Release mobile
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    name: Resolve release version
+    if: startsWith(github.ref, 'refs/heads/release-mobile/')
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - id: version
+        shell: bash
+        run: |
+          version="${GITHUB_REF_NAME#release-mobile/}"
+          if [[ ! "$version" =~ ^(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$ ]]; then
+            echo '::error::Select a release-mobile/X.Y branch.'
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: release
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v7.0.1
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v6.0.1
+        with:
+          java-version: '21'
+          distribution: corretto
+
+      - name: Run unit tests
+        run: ./gradlew test
+
+      - name: Build signed APK and AAB
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          umask 077
+          trap 'rm -f release-key.jks' EXIT
+          printf '%s' "${ANDROID_KEYSTORE_BASE64:?Missing ANDROID_KEYSTORE_BASE64}" | base64 --decode > release-key.jks
+          unset ANDROID_KEYSTORE_BASE64
+          ./gradlew --no-configuration-cache :androidApp:assembleRelease :androidApp:bundleRelease
+
+      - name: Prepare Android release artifacts
+        run: |
+          mkdir -p build/release-artifacts
+          mv androidApp/build/outputs/apk/release/androidApp-release.apk build/release-artifacts/startkmp.apk
+          mv androidApp/build/outputs/bundle/release/androidApp-release.aab build/release-artifacts/startkmp.aab
+
+      - name: Upload APK and AAB to GitHub
+        uses: actions/upload-artifact@v7.0.1
+        with:
+          name: app-release
+          path: build/release-artifacts/
+          if-no-files-found: error
+
+  ios-release:
+    name: iOS Release to TestFlight
+    needs: release
+    runs-on: macos-latest
+    timeout-minutes: 90
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v7.0.1
+      - name: Set up JDK 21
+        uses: actions/setup-java@v6.0.1
+        with:
+          java-version: '21'
+          distribution: corretto
+          cache: gradle
+      - name: Check Apple build tools
+        run: |
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+      - name: Run shared iOS tests
+        run: ./gradlew :shared:iosSimulatorArm64Test
+      - name: Build, sign and upload to TestFlight
+        shell: bash
+        run: bash .github/scripts/ios-release.sh
+        env:
+          IOS_DISTRIBUTION_CERTIFICATE_BASE64: ${{ secrets.IOS_DISTRIBUTION_CERTIFICATE_BASE64 }}
+          IOS_DISTRIBUTION_CERTIFICATE_PASSWORD: ${{ secrets.IOS_DISTRIBUTION_CERTIFICATE_PASSWORD }}
+          IOS_PROVISIONING_PROFILE_BASE64: ${{ secrets.IOS_PROVISIONING_PROFILE_BASE64 }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APP_STORE_CONNECT_API_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+          APP_STORE_CONNECT_API_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_API_ISSUER_ID }}
+          APP_STORE_CONNECT_API_KEY_BASE64: ${{ secrets.APP_STORE_CONNECT_API_KEY_BASE64 }}
+      - name: Upload iOS release and diagnostics
+        if: always()
+        uses: actions/upload-artifact@v7.0.1
+        with:
+          name: ios-release-${{ github.run_number }}-${{ github.run_attempt }}
+          path: |
+            iosApp/build/release/export/*.ipa
+            iosApp/build/release/*.log
+            iosApp/build/release/archive.xcresult/
+            iosApp/build/release/startkmp.xcarchive/dSYMs/
+            shared/build/reports/tests/iosSimulatorArm64Test/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  post-build:
+    needs: [release, build]
+    runs-on: ubuntu-latest
+    env:
+      ANDROID_RELEASE_DIRECTORY: startkmp/release-${{ needs.release.outputs.version }}
+    steps:
+      - name: Checkout io repository
+        uses: actions/checkout@v7.0.1
+        with:
+          repository: 'alad1nks/alad1nks.github.io'
+          ref: main
+          token: ${{ secrets.ACCESS_TOKEN }}
+
+      - name: Download APK and AAB
+        uses: actions/download-artifact@v8.0.1
+        with:
+          name: app-release
+          path: ${{ env.ANDROID_RELEASE_DIRECTORY }}
+
+      - name: Commit APK and AAB
+        run: |
+          git config --local user.name 'alad1nks'
+          git config --local user.email 'alad1nks@users.noreply.github.com'
+          git add -- "$ANDROID_RELEASE_DIRECTORY/startkmp.apk" "$ANDROID_RELEASE_DIRECTORY/startkmp.aab"
+          if git diff --cached --quiet; then
+            echo "Android release artifacts are already up to date"
+            exit 0
+          fi
+          git commit -m "Add Android release artifacts in $ANDROID_RELEASE_DIRECTORY"
+          git push
