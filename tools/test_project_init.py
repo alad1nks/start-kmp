@@ -105,7 +105,25 @@ class SetupTest(unittest.TestCase):
                     for token, platform in (("iosArm64()", "ios"), ("jvm()", "desktop"), ("js {", "web"),
                                             ("plugins.android", "android"), ("roborazzi", "desktop")):
                         self.assertEqual(token in scripts, platform in platforms)
+                    self.assertIn("cancel-in-progress: true", ci)
+                    self.assertIn("contents: read", ci)
+                    self.assertNotIn("secrets.", ci)
+                    self.assertNotIn("cache:", ci)
+                    for token, platform in ((":desktopApp:jar", "desktop"), ("unit-tests:", "desktop"),
+                                            (":resources:jvmTest", "desktop"), (":feature:settings:jvmTest", "desktop"),
+                                            ("CODE_SIGNING_ALLOWED=NO", "ios"), ("xcodebuild", "ios"),
+                                            ("debug-apk-pr-", "android"), (":androidApp:assembleDebug", "android"),
+                                            (":webApp:jsBrowserDistribution", "web"), ("web-pr-", "web")):
+                        self.assertEqual(token in ci, platform in platforms)
+                    for test in ("AppResourceTest.kt", "SettingsViewModelTest.kt"):
+                        self.assertEqual(bool(list(out.rglob(test))), "desktop" in platforms)
+                    self.assertTrue((out / ".github/dependabot.yml").is_file())
+                    self.assertEqual((out / ".github/ci").exists(), "web" in platforms)
                     expected = {"pr-checks.yml"}
+                    if "web" in platforms:
+                        expected.add("pr-results.yml")
+                        for script in ("pr_results.py", "preview.py"):
+                            self.assertTrue((out / ".github/ci" / script).is_file())
                     if "desktop" in platforms:
                         expected.add("generate-screenshots.yml")
                     self.assertEqual({p.name for p in (out / ".github/workflows").iterdir()}, expected)
@@ -141,6 +159,12 @@ class SetupTest(unittest.TestCase):
         self.assertIn('systemLanguage = "kk"', suite)
         self.assertIn('System.getenv("GITHUB_ACTIONS")', suite)
         self.assertNotIn("Русский", suite)
+        settings = next(out.rglob("SettingsViewModelTest.kt")).read_text()
+        self.assertIn('"kz.example.dala.dark_theme"', settings)
+        self.assertNotRegex(settings, r"Language\.(RUSSIAN|ENGLISH)")
+        resources = next(out.rglob("AppResourceTest.kt")).read_text()
+        self.assertNotRegex(resources, r'localized\("(en|ru)"')
+        self.assertIn('localized("kk")', resources)
         self.assertFalse(list((out / "shared/src/jvmTest").rglob("*.png")))
         self.assertIn("Generate screenshots", (out / "README.md").read_text())
 

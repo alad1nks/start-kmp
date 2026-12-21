@@ -98,7 +98,7 @@ git init -b main
 
 Read the generated README for platform commands. Configure your own Git remote before pushing.
 The generator runs no Git, Gradle or network commands. It excludes Git metadata, local properties,
-build outputs, signing keys, setup tools and release/deploy automation. It copies the Gradle wrapper JAR,
+build outputs, signing keys, setup tools and mobile release automation. It copies the Gradle wrapper JAR,
 icons and any selected screenshot references byte for byte. It checks generated paths and text
 for leftover `startkmp`, `start-kmp` and `alad1nks` identifiers before writing.
 
@@ -335,32 +335,61 @@ If nothing changes, no follow-up PR is needed. See [AGENTS.md](AGENTS.md) for ag
 
 ## GitHub Actions
 
-These workflows belong to the template. Generated projects include only the selected PR checks
-and, with Desktop, the manual screenshot workflow.
-They use Amazon Corretto 21, matching the Gradle daemon criteria, and the following Actions versions:
-`actions/checkout@v7.0.1`, `actions/setup-java@v6.0.1`,
-`actions/upload-artifact@v7.0.1`, `actions/download-artifact@v8.0.1`.
+[PR checks](.github/workflows/pr-checks.yml) runs for PRs targeting `main` or `master`.
+New pushes cancel earlier checks for the same PR. Jobs use read-only repository access,
+discard checkout credentials and run without signing secrets or a Gradle dependency cache.
+JVM jobs use Amazon Corretto 21 to match `gradle/gradle-daemon-jvm.properties`.
 
-Firebase is not used in this project: its SDK, configuration files, and secrets are not required for builds.
-The JS check runs `:webApp:jsBrowserProductionWebpack` without preparing external configuration files.
+| Job | What it verifies or uploads |
+| --- | --- |
+| `project-init` | Generator tests and offline tests for PR reports and preview handling |
+| `unit-tests` | `:feature:settings:jvmTest :resources:jvmTest` without screenshot rendering |
+| `screenshots` | Full Roborazzi verification and the `screenshots` report, including on failure |
+| `build-android` | `:androidApp:assembleDebug` and the `debug-apk-pr-<number>` artifact |
+| `build-ios` | Unsigned Debug build of the SwiftUI app and Kotlin framework for the iOS Simulator |
+| `build-jvm` | `:desktopApp:jar`, including the Desktop entry point |
+| `build-js` | `:webApp:jsBrowserDistribution` and the `web-pr-<number>` static site without source maps |
+| `lint` | `ktlintCheck` across the project |
+
+Download artifacts from the Actions run while signed in. Retention is 14 days.
+Treat APKs and web bundles as code from the PR. [Dependabot](.github/dependabot.yml)
+checks Gradle and GitHub Actions weekly. Generated projects include Dependabot, selected
+platform checks, the manual screenshot workflow with Desktop and PR results with Web.
+
+### PR links and web previews
+
+[PR results](.github/workflows/pr-results.yml) takes effect once installed on the default branch.
+After checks finish, it updates one bot comment with the commit, run, available APK, screenshot
+report and web bundle. A failed check can still produce useful links. Fork and Dependabot PRs
+use the read-only checks and download artifacts directly from Actions. The reporting job
+requires permission to write PR comments. It checks the current PR head, runs only scripts
+from the default branch and reads static files from the triggering run's ZIP in memory.
+
+To add a live preview link, enable [Netlify draft deploys](https://docs.netlify.com/api-and-cli-guides/api-guides/get-started-with-api/)
+for this repository. Without both settings below the workflow only posts artifact links.
+
+1. Create a dedicated Netlify site for public previews without a Git integration, custom domain
+   or application secrets. Use a separate account with access limited to preview resources.
+   Anyone with a link can run the PR's JavaScript in their browser.
+2. In **Settings → Environments**, create `pr-previews` and restrict deployment branches to
+   the trusted default branch. Add `NETLIFY_SITE_ID` as an environment variable and
+   `NETLIFY_AUTH_TOKEN` as an environment secret. Keep the token out of repository-wide secrets.
+3. On a same-repository PR, open **Web preview** in the bot comment. Each published build gets
+   its own HTTPS address. After the new draft is ready the workflow removes older drafts tagged
+   with the same repository ID and PR number. Closing or merging the PR removes its drafts.
+   Rerun **PR results** if hosting or cleanup fails. Expired artifact links require a fresh build.
+
+### Manual and release workflows
 
 | Workflow | Trigger | Configured behavior |
 | --- | --- | --- |
-| [pr-checks.yml](.github/workflows/pr-checks.yml) | PR targeting `main` or `master` | Project generator tests, Android, iOS framework, JS and JVM builds, screenshot tests and ktlint |
 | [generate-screenshots.yml](.github/workflows/generate-screenshots.yml) | Manual run on a feature branch | Record, verify and commit screenshot references |
 | [build-and-deploy.yml](.github/workflows/build-and-deploy.yml) | Manual run on any branch | Publish the signed APK to `startkmp/<branch>/startkmp.apk` in `alad1nks/alad1nks.github.io` |
 | [create-release-mobile.yml](.github/workflows/create-release-mobile.yml) | Manual run on `main` | Create the next version branch and start Release mobile |
 | [release-mobile.yml](.github/workflows/release-mobile.yml) | Dispatch on `release-mobile/X.Y` | Publish signed APK and AAB files and upload the iOS app to TestFlight |
 
-Before enabling CI for your project:
-
-1. Replace or remove `post-build`, which publishes files to `alad1nks/alad1nks.github.io`.
-   Update the commit author's name and email, `startkmp` paths, and artifact names.
-2. When changing the project's JVM, update both Java in CI and the criteria in `gradle-daemon-jvm.properties`.
-3. Check signing and output paths. Both Android workflows use Gradle to sign release builds.
-4. Use module-specific tasks: `:desktopApp:jar` or a packaging task for the JVM application,
-   and `:shared:jvmJar` for shared JVM code. The current `jvmJar` invocation does not check the Desktop entry point.
-   `linkReleaseFrameworkIosArm64` builds the framework, not the complete SwiftUI application.
+If adapting this checkout directly, replace or remove `post-build`, update the commit author
+and artifact paths, and configure signing for your own release builds.
 
 ### Mobile releases
 

@@ -87,7 +87,7 @@ def source_patterns(project):
                 "gradle/gradle-daemon-jvm.properties", "gradle/libs.versions.toml",
                 "gradle/wrapper/gradle-wrapper.jar", "gradle/wrapper/gradle-wrapper.properties",
                 "settings.gradle.kts", "build.gradle.kts", ".github/workflows/pr-checks.yml",
-                f"{RESOURCES}/values/languages.xml")
+                ".github/dependabot.yml", f"{RESOURCES}/values/languages.xml")
     sources = {"androidApp": ["main"], "desktopApp": ["main"], "webApp": ["webMain"],
                "core/storage/js": ["jsMain"]}
     targets = [TARGETS[p] + "Main" for p in project.platforms]
@@ -95,6 +95,8 @@ def source_patterns(project):
     sources["core/storage/datastore"] = ["commonMain", *(t for t in targets if t != "jsMain")]
     if "desktop" in project.platforms:
         sources["shared"].append("jvmTest")
+        for module in ("feature/settings", "resources"):
+            sources[module] = ["commonMain", "jvmTest"]
         yield from ("AGENTS.md", ".github/workflows/generate-screenshots.yml")
         if project.languages == LANGUAGES:
             yield "shared/src/jvmTest/screenshots/*.png"
@@ -115,7 +117,8 @@ def source_patterns(project):
                     "iosApp/iosApp/*.swift", "iosApp/iosApp/Info.plist", "iosApp/iosApp/**/Contents.json",
                     "iosApp/iosApp/Assets.xcassets/AppIcon.appiconset/*.png")
     if "web" in project.platforms:
-        yield from ("webApp/src/webMain/resources/index.html", "webApp/src/webMain/resources/styles.css")
+        yield from ("webApp/src/webMain/resources/index.html", "webApp/src/webMain/resources/styles.css",
+                    ".github/workflows/pr-results.yml", ".github/ci/pr_results.py", ".github/ci/preview.py")
 
 
 def gradle(path, text, project):
@@ -171,11 +174,11 @@ def catalog(text, project):
 def checks(text, project):
     jobs = {"build-" + TARGETS[p] for p in project.platforms} | {"lint"}
     if "desktop" in project.platforms:
-        jobs.add("screenshots")
+        jobs.update(("screenshots", "unit-tests"))
     header, body = text.split("jobs:\n", 1)
     blocks = re.split(r"(?=^  [\w-]+:\n)", body, flags=re.M)
     selected = "".join(block for block in blocks if block.partition(":")[0].strip() in jobs)
-    return header + "jobs:\n" + selected.replace("./gradlew jvmJar", "./gradlew :desktopApp:jar").rstrip() + "\n"
+    return header + "jobs:\n" + selected.rstrip() + "\n"
 
 
 def kotlin(text):
@@ -220,7 +223,18 @@ def render(path, text, project):
 
 """, text, flags=re.S)
             text = text.replace('systemLanguage = "en"', f'systemLanguage = "{default}"')
-        elif path.endswith("/StorageImpl.kt"):
+        elif path.endswith("/AppResourceTest.kt"):
+            text = text.replace("FallsBackToEnglish", "FallsBackToDefault")
+            text = text.replace('assertEquals("Settings", getString(title.localized("fr")))',
+                                f'assertEquals(getString(title.localized("{default}")), getString(title.localized("fr")))')
+            for code in set(LANGUAGES) - set(project.languages):
+                text = re.sub(rf'^.*(?:language_{code}|localized\("{code}"\)).*\n', "", text, flags=re.M)
+        elif path.endswith(("/StorageImpl.kt", "/SettingsViewModelTest.kt")):
+            if path.endswith("/SettingsViewModelTest.kt"):
+                names = {"en": "ENGLISH", "ru": "RUSSIAN", "kk": "KAZAKH"}
+                for code in set(LANGUAGES) - set(project.languages):
+                    text = text.replace("Language." + names[code], "Language." + names[default])
+                    text = text.replace(f'"{code}"', f'"{default}"')
             for key in ("dark_theme", "language"):
                 text = text.replace(f'"{key}"', f'"{project.package}.{key}"')
         elif path.startswith("desktopApp/"):
@@ -251,16 +265,23 @@ def readme(project):
     instructions = {
         "android": "Android — run `./gradlew :androidApp:assembleDebug` with Android SDK 37.1.",
         "ios": "iOS — set TEAM_ID in iosApp/Configuration/Config.xcconfig and open iosApp/iosApp.xcodeproj.",
-        "desktop": "Desktop — run `./gradlew :desktopApp:run`. Run `./gradlew :shared:jvmTest` locally. "
+        "desktop": "Desktop — run `./gradlew :desktopApp:run`. Run "
+                   "`./gradlew :feature:settings:jvmTest :resources:jvmTest :shared:jvmTest` locally. "
                    "Render screenshots only in GitHub Actions (see AGENTS.md).",
-        "web": "Web — run `./gradlew :webApp:jsBrowserDevelopmentRun`.",
+        "web": "Web — run `./gradlew :webApp:jsBrowserDevelopmentRun`. "
+               "For public PR previews, create a dedicated Netlify site and restrict the GitHub environment "
+               "`pr-previews` to the default branch. Set environment variable `NETLIFY_SITE_ID` and secret "
+               "`NETLIFY_AUTH_TOKEN` there. After the workflows land on the default branch, PR results "
+               "updates one comment for same-repository PRs and removes drafts on close. "
+               "Without hosting credentials the web bundle is available in Actions.",
     }
     if "desktop" in project.platforms and project.languages != LANGUAGES:
         instructions["desktop"] += (" Run Generate screenshots on a feature branch before the first PR "
                                     "to record references for the selected languages.")
     return (f"# {project.name}\n\nBase package `{project.package}`. "
             f"Enabled languages are {', '.join(project.languages)}. The default values directory uses {project.languages[0]}.\n\n"
-            "Use JDK 21 and run `./gradlew ktlintCheck` from the project root.\n\n" +
+            "Use JDK 21 and run `./gradlew ktlintCheck` from the project root. "
+            "Dependabot checks Gradle and Actions weekly.\n\n" +
             "".join("- " + instructions[p] + "\n" for p in project.platforms))
 
 
