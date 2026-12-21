@@ -5,6 +5,14 @@ on:
     branches: [ main, master ]
 
 jobs:
+  project-init:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - run: python3 -m unittest discover -s tools
+
   screenshots:
     runs-on: ubuntu-latest
     timeout-minutes: 20

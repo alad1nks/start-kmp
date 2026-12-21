@@ -1,0 +1,346 @@
+"""Generate a standalone project from this template. Requires Python 3.9+."""
+
+import argparse
+import html
+import re
+from dataclasses import dataclass
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+PACKAGE = "com.alad1nks.startkmp"
+OLD_NAMES = re.compile(r"start-?kmp|alad1nks", re.I)
+TARGETS = {"android": "android", "ios": "ios", "desktop": "jvm", "web": "js"}
+LANGUAGES = ("en", "ru", "kk")
+RESOURCES = "resources/src/commonMain/composeResources"
+KEYWORDS = set("""
+abstract as assert boolean break byte case catch char class const continue default do double
+else enum extends false final finally float for fun goto if implements import in instanceof
+int interface is long native new null object package private protected public return short
+static strictfp super switch synchronized this throw throws transient true try typealias
+typeof val var void volatile when while
+""".split())
+
+
+@dataclass(frozen=True)
+class Project:
+    app: str
+    name: str
+    package: str
+    platforms: tuple[str, ...]
+    languages: tuple[str, ...]
+
+    @property
+    def modules(self):
+        modules = ["shared", "feature/settings", "resources", "core/data", "core/designsystem", "core/domain",
+                   "core/model", "core/storage/common"]
+        if "web" in self.platforms:
+            modules.append("core/storage/js")
+        if any(p != "web" for p in self.platforms):
+            modules.append("core/storage/datastore")
+        return modules + [p + "App" for p in self.platforms if p != "ios"]
+
+
+def select(value, choices, label):
+    if value.strip().lower() == "all":
+        return tuple(choices)
+    items = [item.strip().lower() for item in value.split(",")]
+    if len(set(items)) != len(items) or set(items).difference(choices):
+        raise ValueError(f"Choose {label} once each from {', '.join(choices)} or use all")
+    return tuple(item for item in choices if item in items)
+
+
+def configure(args):
+    def ask(value, label, default=None):
+        if value is not None:
+            return value
+        if args.non_interactive:
+            if default is None:
+                raise ValueError(f"Missing {label}")
+            return default
+        answer = input(label + (f" [{default}]" if default else "") + ": ").strip()
+        return answer or default or ""
+
+    app = ask(args.app_name, "Display name (--app-name)")
+    if not app.strip() or not app.isprintable() or "$(" in app or "${" in app:
+        raise ValueError("Use a nonempty printable display name without Xcode substitutions")
+    name = ask(args.project_name, "Project name (--project-name)")
+    if len(name) > 80 or not re.fullmatch(r"[A-Za-z][A-Za-z0-9]*(?:-[A-Za-z0-9]+)*", name):
+        raise ValueError("Project name must start with a letter and use ASCII letters, digits or internal hyphens (max 80)")
+    package = ask(args.package, "Base package (--package), e.g. com.example.myapp")
+    parts = package.split(".")
+    if len(package) > 100 or len(parts) < 2 or any(
+            not re.fullmatch("[a-z][a-z0-9]*", p) or p in KEYWORDS for p in parts
+    ):
+        raise ValueError("Use at least two lowercase package segments, starting with letters, without keywords (max 100 characters)")
+    if parts[0] in ("java", "kotlin", "android"):
+        raise ValueError("Reserved package prefix")
+    if any(OLD_NAMES.search(value) for value in (app, name, package)):
+        raise ValueError("Choose new identifiers without template names")
+    platforms = select(ask(args.platforms, "Platforms (android,ios,desktop,web)", "all"), TARGETS, "platforms")
+    languages = select(ask(args.languages, "Languages (en,ru,kk)", "all"), LANGUAGES, "languages")
+    return Project(app.strip(), name, package, platforms, languages)
+
+
+def source_patterns(project):
+    """Only take build inputs, never a recursive copy of the checkout."""
+    yield from (".editorconfig", ".gitignore", "gradlew", "gradlew.bat", "gradle.properties",
+                "gradle/gradle-daemon-jvm.properties", "gradle/libs.versions.toml",
+                "gradle/wrapper/gradle-wrapper.jar", "gradle/wrapper/gradle-wrapper.properties",
+                "settings.gradle.kts", "build.gradle.kts", ".github/workflows/pr-checks.yml",
+                f"{RESOURCES}/values/languages.xml")
+    sources = {"androidApp": ["main"], "desktopApp": ["main"], "webApp": ["webMain"],
+               "core/storage/js": ["jsMain"]}
+    targets = [TARGETS[p] + "Main" for p in project.platforms]
+    sources["shared"] = ["commonMain", *targets]
+    sources["core/storage/datastore"] = ["commonMain", *(t for t in targets if t != "jsMain")]
+    if "desktop" in project.platforms:
+        sources["shared"].append("jvmTest")
+        yield from ("AGENTS.md", ".github/workflows/generate-screenshots.yml")
+        if project.languages == LANGUAGES:
+            yield "shared/src/jvmTest/screenshots/*.png"
+    for module in project.modules:
+        yield f"{module}/build.gradle.kts"
+        for source in sources.get(module, ["commonMain"]):
+            yield f"{module}/src/{source}/kotlin/{PACKAGE.replace('.', '/')}/**/*.kt"
+    for language in project.languages:
+        suffix = "" if language == "en" else "-" + language
+        yield f"{RESOURCES}/values{suffix}/strings.xml"
+    if "android" in project.platforms:
+        yield from ("androidApp/proguard-rules.pro", "androidApp/src/main/AndroidManifest.xml",
+                    "androidApp/src/main/res/values/strings.xml", "androidApp/src/main/res/drawable*/*.xml",
+                    "androidApp/src/main/res/mipmap*/*.xml", "androidApp/src/main/res/mipmap*/*.png")
+    if "ios" in project.platforms:
+        yield from ("iosApp/Configuration/Config.xcconfig", "iosApp/iosApp.xcodeproj/project.pbxproj",
+                    "iosApp/iosApp.xcodeproj/project.xcworkspace/contents.xcworkspacedata",
+                    "iosApp/iosApp/*.swift", "iosApp/iosApp/Info.plist", "iosApp/iosApp/**/Contents.json",
+                    "iosApp/iosApp/Assets.xcassets/AppIcon.appiconset/*.png")
+    if "web" in project.platforms:
+        yield from ("webApp/src/webMain/resources/index.html", "webApp/src/webMain/resources/styles.css")
+
+
+def gradle(path, text, project):
+    if path == "settings.gradle.kts":
+        return re.sub(r'^include\(":(.+)"\)\n', lambda m: m[0] if m[1].replace(":", "/") in project.modules else "",
+                      text, flags=re.M).rstrip() + "\n"
+
+    def drop_block(header):
+        # The template closes each DSL block at the indentation of its first line.
+        nonlocal text
+        text = re.sub(r"^( *)" + re.escape(header) + r"\n.*?^\1}\n", "", text, flags=re.M | re.S)
+
+    if "android" not in project.platforms:
+        text = re.sub(r"^.*(?:libs\.plugins\.android|import org\.jetbrains\.kotlin\.gradle\.dsl\.JvmTarget).*\n",
+                      "", text, flags=re.M)
+        drop_block("android {")
+        if path == "shared/build.gradle.kts":
+            drop_block("dependencies {")
+    if "ios" not in project.platforms:
+        if path == "shared/build.gradle.kts":
+            drop_block("listOf(")
+        text = text.replace("    iosArm64()\n    iosSimulatorArm64()\n", "")
+    if "desktop" not in project.platforms:
+        text = re.sub(r"^.*(?:libs\.plugins\.(?:kotlinJvm|roborazzi)|jvm\(\)).*\n", "", text, flags=re.M)
+        drop_block("jvmTest.dependencies {")
+        drop_block("roborazzi {")
+    if "web" not in project.platforms:
+        drop_block("js {")
+    for platform, target in TARGETS.items():
+        if platform not in project.platforms:
+            drop_block(target + "Main.dependencies {")
+    if path == "resources/build.gradle.kts":
+        folders = [f'"{project.languages[0]}" to "values"']
+        folders.extend(f'"{code}" to "values-{code}"' for code in project.languages[1:])
+        mapping = ", ".join(folders)
+        text = re.sub(r'for \(\(language, folder\) in mapOf\(.*?\)\)',
+                      f"for ((language, folder) in mapOf({mapping}))", text)
+    return re.sub(r"\n{3,}", "\n\n", text.strip()).replace("{\n\n", "{\n").replace("\n\n}", "\n}") + "\n"
+
+
+def catalog(text, project):
+    omit = []
+    if "android" not in project.platforms:
+        omit.extend(["agp ", "android-", "androidApplication ", "androidMultiplatformLibrary ",
+                     "androidx-activity", "compose-uiTooling "])
+    if "desktop" not in project.platforms:
+        omit.extend(["roborazzi", "kotlinJvm ", "kotlinx-coroutines-swing ", "compose-uiTest "])
+    if "core/storage/datastore" not in project.modules:
+        omit.append("datastore")
+    return "".join(line for line in text.splitlines(True) if not line.startswith(tuple(omit)))
+
+
+def checks(text, project):
+    jobs = {"build-" + TARGETS[p] for p in project.platforms} | {"lint"}
+    if "desktop" in project.platforms:
+        jobs.add("screenshots")
+    header, body = text.split("jobs:\n", 1)
+    blocks = re.split(r"(?=^  [\w-]+:\n)", body, flags=re.M)
+    selected = "".join(block for block in blocks if block.partition(":")[0].strip() in jobs)
+    return header + "jobs:\n" + selected.replace("./gradlew jvmJar", "./gradlew :desktopApp:jar").rstrip() + "\n"
+
+
+def kotlin(text):
+    # Match the ktlint default order, with Java and Kotlin imports last.
+    def imports(match):
+        lines = match[0].splitlines()
+        last = ("import java.", "import javax.", "import kotlin.")
+        return "\n".join(sorted(lines, key=lambda line: (line.startswith(last), line))) + "\n"
+
+    return re.sub(r"(?m)(?:^import .+\n)+", imports, text)
+
+
+def render(path, text, project):
+    text = text.replace(PACKAGE, project.package)
+    default = project.languages[0]
+    if path.endswith(".gradle.kts"):
+        text = gradle(path, text, project)
+    elif path == "gradle/libs.versions.toml":
+        text = catalog(text, project)
+    elif path == "gradle.properties" and "android" not in project.platforms:
+        text = text.split("#Android")[0].rstrip() + "\n"
+    elif path.endswith("pr-checks.yml"):
+        text = checks(text, project)
+    elif path.endswith(".kt"):
+        text = kotlin(text)
+        if path.endswith("/Language.kt"):
+            for code in set(LANGUAGES) - set(project.languages):
+                text = re.sub(rf'^    [A-Z]+\("{code}"\),\n', "", text, flags=re.M)
+        elif path.endswith("/SettingsScreen.kt"):
+            for code in set(LANGUAGES) - set(project.languages):
+                text = re.sub(rf"^.*\.language_{code},?\n", "", text, flags=re.M)
+        elif path.endswith("/AppResource.kt"):
+            text = text.replace('"en_$key"', f'"{default}_$key"')
+        elif path.endswith("/AppScreenshotTest.kt") and project.languages != LANGUAGES:
+            # The full interaction suite assumes all three language rows exist.
+            text = re.sub(r"^import .*\.(assertIsSelected|performClick)\n", "", text, flags=re.M)
+            text = re.sub(r"    @Test.*?(?=    private fun checkScreen)", """    @Test
+    fun systemLight() = checkScreen("system-light") {}
+
+    @Test
+    fun systemDark() = checkScreen("system-dark", systemDark = true) {}
+
+""", text, flags=re.S)
+            text = text.replace('systemLanguage = "en"', f'systemLanguage = "{default}"')
+        elif path.endswith("/StorageImpl.kt"):
+            for key in ("dark_theme", "language"):
+                text = text.replace(f'"{key}"', f'"{project.package}.{key}"')
+        elif path.startswith("desktopApp/"):
+            title = re.sub(r'(["\\$])', r'\\\1', project.app)
+            text = text.replace("startkmp", title)
+    elif path == f"{RESOURCES}/values/languages.xml":
+        for code in set(LANGUAGES) - set(project.languages):
+            text = re.sub(rf'^.*name="language_{code}".*\n', "", text, flags=re.M)
+    elif path.startswith("androidApp/") and path.endswith("/strings.xml"):
+        title = html.escape(re.sub(r'(["\\])', r'\\\1', project.app), quote=False)
+        text = text.replace('>startkmp<', f' formatted="false">"{title}"<')
+    elif path.endswith("index.html"):
+        text = text.replace('lang="en"', f'lang="{default}"').replace("startkmp", html.escape(project.app))
+    elif path.endswith("Config.xcconfig"):
+        text = text.replace(".startkmp$(TEAM_ID)", "")
+    elif path.endswith("project.pbxproj"):
+        text = text.replace("developmentRegion = en;", f"developmentRegion = {default};")
+        text = text.replace("\t\t\t\ten,\n", "".join(f"\t\t\t\t{code},\n" for code in project.languages))
+    elif path.endswith("Info.plist"):
+        locales = "".join(f"\t\t<string>{code}</string>\n" for code in project.languages)
+        text = text.replace("<dict>", "<dict>\n\t<key>CFBundleDisplayName</key>\n"
+                            f"\t<string>{html.escape(project.app, quote=False)}</string>\n"
+                            f"\t<key>CFBundleLocalizations</key>\n\t<array>\n{locales}\t</array>")
+    return text.replace("startkmp", project.name)
+
+
+def readme(project):
+    instructions = {
+        "android": "Android — run `./gradlew :androidApp:assembleDebug` with Android SDK 37.1.",
+        "ios": "iOS — set TEAM_ID in iosApp/Configuration/Config.xcconfig and open iosApp/iosApp.xcodeproj.",
+        "desktop": "Desktop — run `./gradlew :desktopApp:run`. Run `./gradlew :shared:jvmTest` locally. "
+                   "Render screenshots only in GitHub Actions (see AGENTS.md).",
+        "web": "Web — run `./gradlew :webApp:jsBrowserDevelopmentRun`.",
+    }
+    if "desktop" in project.platforms and project.languages != LANGUAGES:
+        instructions["desktop"] += (" Run Generate screenshots on a feature branch before the first PR "
+                                    "to record references for the selected languages.")
+    return (f"# {project.name}\n\nBase package `{project.package}`. "
+            f"Enabled languages are {', '.join(project.languages)}. The default values directory uses {project.languages[0]}.\n\n"
+            "Use JDK 21 and run `./gradlew ktlintCheck` from the project root.\n\n" +
+            "".join("- " + instructions[p] + "\n" for p in project.platforms))
+
+
+def plan(project):
+    files = {"README.md": readme(project).encode()}
+    for pattern in source_patterns(project):
+        matches = sorted(ROOT.glob(pattern))
+        if not matches:
+            raise ValueError(f"Missing template input: {pattern}")
+        for source in matches:
+            relative = source.relative_to(ROOT)
+            if source.resolve() != source or not source.is_file() or ".git" in relative.parts:
+                raise ValueError(f"Unsafe input: {relative}")
+            path = relative.as_posix()
+            target = path.replace(PACKAGE.replace(".", "/"), project.package.replace(".", "/"))
+            # Compose requires unqualified fallback resources even without English.
+            target = target.replace(f"{RESOURCES}/values-{project.languages[0]}/", f"{RESOURCES}/values/")
+            if target in files:
+                raise ValueError(f"Duplicate output: {target}")
+            data = source.read_bytes()
+            if source.suffix not in (".png", ".jar"):
+                text = data.decode("utf-8")
+                if path not in ("gradlew", "gradlew.bat"):
+                    text = render(path, text.replace("\r\n", "\n"), project)
+                    data = text.encode()
+                if OLD_NAMES.search(text):
+                    raise ValueError(f"Template identifier remains in {path}")
+            if OLD_NAMES.search(target):
+                raise ValueError(f"Template identifier remains in {target}")
+            files[target] = data
+    return files
+
+
+def generate(args):
+    project = configure(args)
+    destination = args.output or ROOT.parent / project.name
+    if destination.exists() or destination.is_symlink():
+        raise ValueError(f"Destination already exists: {destination}")
+    destination = destination.resolve()
+    if ROOT in destination.parents or ".git" in (part.lower() for part in destination.parts):
+        raise ValueError("Choose a directory outside the template and Git metadata")
+    if not destination.parent.is_dir():
+        raise ValueError(f"Parent directory does not exist: {destination.parent}")
+    files = plan(project)
+    print(f"{project.app} ({project.name}, {project.package})\n"
+          f"Platforms: {', '.join(project.platforms)}\nLanguages: {', '.join(project.languages)}\n"
+          f"Gradle modules: {', '.join(project.modules)}\n"
+          f"Destination: {destination} ({len(files)} files)")
+    if args.dry_run:
+        print("Dry run. No files written.")
+        return
+    destination.mkdir()
+    for path, data in files.items():
+        target = destination / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        with target.open("xb") as stream:
+            stream.write(data)
+    (destination / "gradlew").chmod(0o755)
+    print("Created project. Open the destination in your IDE and configure your own Git repository.")
+
+
+def main():
+    parser = argparse.ArgumentParser(prog="setup.sh", description=__doc__, allow_abbrev=False)
+    parser.add_argument("--app-name", help="user-visible application name")
+    parser.add_argument("--project-name", help="Gradle project and iOS product name")
+    parser.add_argument("--package", "--base-package", help="base package and application ID")
+    parser.add_argument("--platforms", help="comma-separated android,ios,desktop,web (default all)")
+    parser.add_argument("--languages", help="comma-separated en,ru,kk (default all)")
+    parser.add_argument("--output", type=Path, help="new directory (default sibling named after project)")
+    parser.add_argument("--non-interactive", action="store_true", help="use defaults and fail on missing names")
+    parser.add_argument("--dry-run", action="store_true", help="validate and show the plan without writing")
+    try:
+        generate(parser.parse_args())
+    except (ValueError, OSError) as exc:
+        parser.error(str(exc))
+    except KeyboardInterrupt:
+        raise SystemExit("\nSetup interrupted.")
+    except EOFError:
+        parser.error("Incomplete input. Supply all options or use --non-interactive.")
+
+
+if __name__ == "__main__":
+    main()

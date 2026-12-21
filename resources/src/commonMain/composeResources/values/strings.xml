@@ -10,7 +10,4 @@
     <string name="about">About</string>
     <string name="version">Version</string>
     <string name="platform">Platform</string>
-    <string name="language_en">English</string>
-    <string name="language_ru">Русский</string>
-    <string name="language_kk">Қазақша</string>
 </resources>

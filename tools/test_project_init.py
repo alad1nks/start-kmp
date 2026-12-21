@@ -1,0 +1,177 @@
+"""Black-box setup tests. Never run Gradle or render screenshots here."""
+
+import itertools
+import plistlib
+import re
+import shutil
+import subprocess
+import tempfile
+import unittest
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+APP = 'Дала & "Tea" $5'
+OPTIONS = ["--non-interactive", "--app-name", APP, "--project-name", "Dala-App", "--package", "kz.example.dala"]
+PLATFORMS = {"android": "android", "ios": "ios", "desktop": "jvm", "web": "js"}
+RESOURCES = Path("resources/src/commonMain/composeResources")
+
+
+class SetupTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        (ROOT / "build").mkdir(exist_ok=True)
+        temp = tempfile.TemporaryDirectory(dir=ROOT / "build")
+        cls.addClassCleanup(temp.cleanup)
+        cls.work = Path(temp.name)
+        cls.template = cls.work / "template copy"
+        paths = subprocess.check_output(["git", "ls-files", "-z"], cwd=ROOT, text=True)
+        for path in set(paths.rstrip("\0").split("\0")) | {"setup.sh", "tools/project_init.py"}:
+            target = cls.template / path
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy(ROOT / path, target)
+        for path in (".git", "local.properties", "release-key.jks", ".env"):
+            (cls.template / path).write_bytes(b"private\x00startkmp")
+
+    def setup_project(self, *args, answers="", success=True):
+        result = subprocess.run(["./setup.sh", *args], input=answers, text=True,
+                                capture_output=True, cwd=self.template)
+        self.assertEqual(result.returncode, 0 if success else 2, result.stdout + result.stderr)
+        return result.stdout
+
+    def test_interactive_defaults_and_identifiers(self):
+        before = {p: p.read_bytes() for p in self.template.rglob("*") if p.is_file()}
+        self.setup_project(answers=f"{APP}\nDala-App\nkz.example.dala\n\n\n")
+        self.assertEqual(before, {p: p.read_bytes() for p in self.template.rglob("*") if p.is_file()})
+        out = self.work / "Dala-App"
+        for path in (".git", "local.properties", "release-key.jks", ".env", "setup.sh", "tools", ".github/scripts"):
+            self.assertFalse((out / path).exists())
+        self.assertTrue((out / "gradlew").stat().st_mode & 0o111)
+        for source in before:
+            if source.suffix in (".jar", ".png"):
+                self.assertEqual((out / source.relative_to(self.template)).read_bytes(), before[source])
+        for path in out.rglob("*"):
+            self.assertNotRegex(str(path.relative_to(out)), r"(?i)start-?kmp|alad1nks")
+            if path.is_file() and path.suffix not in (".jar", ".png"):
+                self.assertNotRegex(path.read_text(), r"(?i)start-?kmp|alad1nks|ACCESS_TOKEN")
+            if path.suffix == ".kt":
+                self.assertIn("/kotlin/kz/example/dala/", path.as_posix())
+                self.assertTrue(path.read_text().startswith("package kz.example.dala"))
+        self.assertIn('rootProject.name = "Dala-App"', (out / "settings.gradle.kts").read_text())
+        self.assertIn('applicationId = "kz.example.dala"', (out / "androidApp/build.gradle.kts").read_text())
+        label = ET.parse(out / "androidApp/src/main/res/values/strings.xml").findtext("string")
+        self.assertEqual(label, r'"Дала & \"Tea\" $5"')
+        self.assertIn(r'Дала & \"Tea\" \$5', next((out / "desktopApp").rglob("main.kt")).read_text())
+        self.assertIn("kz.example.dala.MainKt", (out / "desktopApp/build.gradle.kts").read_text())
+        self.assertIn("Дала &amp; &quot;Tea&quot; $5", (out / "webApp/src/webMain/resources/index.html").read_text())
+        self.assertIn("PRODUCT_BUNDLE_IDENTIFIER=kz.example.dala\n", (out / "iosApp/Configuration/Config.xcconfig").read_text())
+        self.assertIn("Dala-App.app", (out / "iosApp/iosApp.xcodeproj/project.pbxproj").read_text())
+        info = plistlib.loads((out / "iosApp/iosApp/Info.plist").read_bytes())
+        self.assertEqual(info["CFBundleDisplayName"], APP)
+        self.assertEqual(info["CFBundleLocalizations"], ["en", "ru", "kk"])
+        self.assertIn("Dala-App.preferences_pb", next(out.rglob("StorageDataStoreFileName.kt")).read_text())
+        self.assertIn("kz.example.dala.language", next(out.rglob("StorageImpl.kt")).read_text())
+        package = "kz.example.dala.resources"
+        self.assertIn(f'import {package}.Res', next(out.rglob("SettingsScreen.kt")).read_text())
+        self.assertIn(f'packageOfResClass = "{package}"', (out / "resources/build.gradle.kts").read_text())
+
+    def test_platform_subsets(self):
+        for size in range(1, 5):
+            for platforms in itertools.combinations(PLATFORMS, size):
+                with self.subTest(platforms=platforms):
+                    out = self.work / "-".join(platforms)
+                    self.setup_project(*OPTIONS, "--platforms", ",".join(platforms), "--output", out)
+                    settings = (out / "settings.gradle.kts").read_text()
+                    scripts = "\n".join(p.read_text() for p in out.rglob("build.gradle.kts"))
+                    ci = (out / ".github/workflows/pr-checks.yml").read_text()
+                    self.assertIn('include(":feature:settings")', settings)
+                    self.assertIn("projects.feature.settings", scripts)
+                    self.assertTrue((out / "feature/settings/build.gradle.kts").is_file())
+                    self.assertIn("pull_request:", ci)
+                    self.assertIn("  lint:", ci)
+                    self.assertNotIn("project-init:", ci)
+                    for platform, target in PLATFORMS.items():
+                        enabled = platform in platforms
+                        self.assertEqual((out / (platform + "App")).exists(), enabled)
+                        self.assertEqual((out / "shared/src" / (target + "Main")).exists(), enabled)
+                        self.assertEqual(f"{target}Main.dependencies" in scripts, enabled)
+                        self.assertEqual(f"  build-{target}:" in ci, enabled)
+                        if platform != "ios":
+                            self.assertEqual(f'include(":{platform}App")' in settings, enabled)
+                    for storage, enabled in (("datastore", platforms != ("web",)), ("js", "web" in platforms)):
+                        self.assertEqual((out / "core/storage" / storage).exists(), enabled)
+                        self.assertEqual(f":core:storage:{storage}" in settings, enabled)
+                        self.assertEqual(f"projects.core.storage.{storage}" in scripts, enabled)
+                    for token, platform in (("iosArm64()", "ios"), ("jvm()", "desktop"), ("js {", "web"),
+                                            ("plugins.android", "android"), ("roborazzi", "desktop")):
+                        self.assertEqual(token in scripts, platform in platforms)
+                    expected = {"pr-checks.yml"}
+                    if "desktop" in platforms:
+                        expected.add("generate-screenshots.yml")
+                    self.assertEqual({p.name for p in (out / ".github/workflows").iterdir()}, expected)
+                    self.assertEqual("verifyRoborazziJvm" in ci, "desktop" in platforms)
+                    self.assertEqual((out / "shared/src/jvmTest").exists(), "desktop" in platforms)
+
+    def test_languages_and_fallback(self):
+        for codes in ("KK", "kk,RU", "en,kk", "ru", "EN", "ru,en", "kk,en,ru"):
+            out = self.work / codes
+            self.setup_project(*OPTIONS, "--languages", codes, "--platforms", "iOS, Web", "--output", out)
+            language = next(out.rglob("Language.kt")).read_text()
+            self.assertIn("SYSTEM(null)", language)
+            selected = [code for code in ("en", "ru", "kk") if code in codes.lower().split(",")]
+            self.assertEqual(set(re.findall(r'\("(\w+)"\)', language)), set(selected))
+            expected = {"values"} | {"values-" + code for code in selected[1:]}
+            self.assertEqual({p.name for p in (out / RESOURCES).iterdir()}, expected)
+            picker = next(out.rglob("SettingsScreen.kt")).read_text()
+            labels = (out / RESOURCES / "values/languages.xml").read_text()
+            mapping = (out / "resources/build.gradle.kts").read_text()
+            self.assertIn(f'"{selected[0]}" to "values"', mapping)
+            for code in ("en", "ru", "kk"):
+                self.assertEqual(f"Res.string.language_{code}" in picker, code in selected)
+                self.assertEqual(f'language_{code}' in labels, code in selected)
+                self.assertEqual(f'"{code}" to "values' in mapping, code in selected)
+            self.assertIn(f'lang="{selected[0]}"', (out / "webApp/src/webMain/resources/index.html").read_text())
+            info = plistlib.loads((out / "iosApp/iosApp/Info.plist").read_bytes())
+            self.assertEqual(info["CFBundleLocalizations"], selected)
+
+    def test_desktop_subset_uses_its_own_screenshot_references(self):
+        out = self.work / "desktop-kk"
+        self.setup_project(*OPTIONS, "--platforms", "desktop", "--languages", "kk", "--output", out)
+        suite = next(out.rglob("AppScreenshotTest.kt")).read_text()
+        self.assertIn('systemLanguage = "kk"', suite)
+        self.assertIn('System.getenv("GITHUB_ACTIONS")', suite)
+        self.assertNotIn("Русский", suite)
+        self.assertFalse(list((out / "shared/src/jvmTest").rglob("*.png")))
+        self.assertIn("Generate screenshots", (out / "README.md").read_text())
+
+    def test_preview_validation_and_output_protection(self):
+        out = self.work / "preview"
+        args = [*OPTIONS, "--output", out]
+        self.assertIn("Dry run", self.setup_project(*args, "--dry-run"))
+        self.assertFalse(out.exists())
+        self.setup_project("--non-interactive", "--output", out, success=False)
+        for key, value in (("app-name", " "), ("app-name", "a\nb"), ("project-name", "../bad"),
+                           ("package", "org." + "a" * 100), ("package", "no"), ("package", "org.class"), ("package", "org.1bad"),
+                           ("package", "a..b"), ("package", "a.alad1nks"), ("platforms", "watch"),
+                           ("platforms", ""), ("languages", "kk,KK"), ("languages", "fr")):
+            with self.subTest(key=key, value=value):
+                self.setup_project(*args, "--" + key, value, success=False)
+        self.assertFalse(out.exists())
+        self.setup_project(*OPTIONS, "--output", self.template / "nested", success=False)
+        out.mkdir()
+        (out / "README.md").write_text("mine")
+        self.setup_project(*args, success=False)
+        self.assertEqual((out / "README.md").read_text(), "mine")
+        link = self.work / "link"
+        link.symlink_to(self.work / "missing")
+        self.setup_project(*OPTIONS, "--output", link, success=False)
+        self.assertTrue(link.is_symlink())
+        self.assertFalse(link.exists())
+
+    def test_unsafe_template_input_fails_before_writing(self):
+        target = self.work / "unsafe"
+        extra = self.template / "shared/src/commonMain/kotlin/com/alad1nks/startkmp/Secret.kt"
+        extra.symlink_to(self.template / ".env")
+        self.addCleanup(extra.unlink)
+        self.setup_project(*OPTIONS, "--output", target, success=False)
+        self.assertFalse(target.exists())
