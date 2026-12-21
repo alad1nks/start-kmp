@@ -1,0 +1,82 @@
+name: Generate screenshots
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: generate-screenshots-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  validate-branch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require a feature branch
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          if [[ "$REF_TYPE" != "branch" || "$REF_NAME" == "main" || "$REF_NAME" == "master" ]]; then
+            echo "::error::Screenshot generation is allowed only on branches other than main and master."
+            exit 1
+          fi
+
+  generate:
+    needs: validate-branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout selected revision
+        uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ github.sha }}
+
+      - name: Set up JDK
+        uses: actions/setup-java@v6.0.1
+        with:
+          java-version: '21'
+          distribution: 'corretto'
+
+      # Cleanup requires an unfiltered run so every live screenshot is recorded.
+      - name: Record screenshots and remove obsolete references
+        run: xvfb-run --auto-servernum ./gradlew :shared:recordRoborazziJvm -Proborazzi.cleanupOldScreenshots=true
+
+      - name: Verify generated screenshots
+        run: |
+          xvfb-run --auto-servernum ./gradlew :shared:verifyRoborazziJvm
+          jq -e '.summary.unchanged > 0' shared/build/test-results/roborazzi/jvm/results-summary.json
+
+      - name: Commit and push screenshots
+        env:
+          TARGET_BRANCH: ${{ github.ref_name }}
+        run: |
+          screenshots='shared/src/jvmTest/screenshots/*.png'
+          git add -A -- "$screenshots"
+          if git diff --cached --quiet -- "$screenshots"; then
+            echo "Screenshot references are unchanged."
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m "Update screenshot references on Ubuntu" -- "$screenshots"
+          git push origin "HEAD:refs/heads/$TARGET_BRANCH"
+
+      - name: Upload screenshot reports
+        if: always()
+        uses: actions/upload-artifact@v7.0.1
+        with:
+          name: generated-screenshot-reports
+          path: |
+            shared/src/jvmTest/screenshots/
+            shared/build/reports/roborazzi/
+            shared/build/outputs/roborazzi/
+            shared/build/reports/tests/jvmTest/
+            shared/build/test-results/jvmTest/
+            shared/build/test-results/roborazzi/
+          retention-days: 14
