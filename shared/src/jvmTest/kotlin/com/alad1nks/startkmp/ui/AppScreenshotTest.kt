@@ -6,10 +6,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import com.alad1nks.startkmp.feature.settings.SettingsState
+import com.alad1nks.startkmp.navigation.Navigator
+import com.alad1nks.startkmp.navigation.Route
 import com.dropbox.differ.SimpleImageComparator
 import com.github.takahirom.roborazzi.RoborazziOptions
 import io.github.takahirom.roborazzi.captureRoboImage
@@ -28,7 +32,7 @@ class AppScreenshotTest {
     @Test
     fun systemLight() =
         checkScreen("system-light") {
-            onNodeWithText("Settings").assertExists()
+            onNodeWithTag("nav-settings").assertTextEquals("Settings")
             onNodeWithText("Appearance").assertExists()
         }
 
@@ -37,7 +41,7 @@ class AppScreenshotTest {
         checkScreen("dark-ru") {
             onNodeWithText("Dark").performClick()
             onNodeWithText("Русский").performClick()
-            onNodeWithText("Настройки").assertExists()
+            onNodeWithTag("nav-settings").assertTextEquals("Настройки")
             onNodeWithText("Тёмная").assertIsSelected()
             onNodeWithText("Русский").assertIsSelected()
         }
@@ -47,7 +51,7 @@ class AppScreenshotTest {
         checkScreen("light-kk-wide", width = 960, systemDark = true) {
             onNodeWithText("Light").performClick()
             onNodeWithText("Қазақша").performClick()
-            onNodeWithText("Баптаулар").assertExists()
+            onNodeWithTag("nav-settings").assertTextEquals("Баптаулар")
             onNodeWithText("Ашық").assertIsSelected()
             onNodeWithText("Қазақша").assertIsSelected()
         }
@@ -60,20 +64,35 @@ class AppScreenshotTest {
             onNodeWithText("Системная").performClick()
             onNodeWithText("Системная").assertIsSelected()
             onNodeWithText("Системный").performClick()
-            onNodeWithText("Settings").assertExists()
+            onNodeWithTag("nav-settings").assertTextEquals("Settings")
+        }
+
+    @Test
+    fun homeCompact() =
+        checkScreen("compact", start = Route.Home) {
+            onNodeWithTag("bar").assertExists()
+        }
+
+    @Test
+    fun homeWide() =
+        checkScreen("wide", width = 960, systemDark = true, start = Route.Home) {
+            onNodeWithTag("rail").assertExists()
         }
 
     private fun checkScreen(
         name: String,
         width: Int = 360,
         systemDark: Boolean = false,
+        start: Route = Route.Settings(),
         interact: ComposeUiTest.() -> Unit,
     ) {
         assumeTrue("Screenshots run only in GitHub Actions", System.getenv("GITHUB_ACTIONS") == "true")
         runDesktopComposeUiTest(width = width, height = 640) {
             var state by mutableStateOf(SettingsState())
+            val navigator = Navigator().apply { navigate(start) }
             setContent {
                 AppContent(
+                    navigator = navigator,
                     state = state,
                     version = "1.0.0",
                     platform = "Desktop · Java 21",
@@ -84,11 +103,12 @@ class AppScreenshotTest {
                 )
             }
             interact()
-            onNodeWithText("1.0.0").assertExists()
+            if (start is Route.Settings) onNodeWithText("1.0.0").assertExists()
+            onNodeWithTag("nav-${start.path}").assertIsSelected()
             mainClock.advanceTimeBy(1_000)
             waitForIdle()
             captureToImage().captureRoboImage(
-                filePath = "src/jvmTest/screenshots/settings-$name.png",
+                filePath = "src/jvmTest/screenshots/${start.path}-$name.png",
                 roborazziOptions = RoborazziOptions(compareOptions = strictComparison),
             )
         }

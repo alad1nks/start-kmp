@@ -69,6 +69,9 @@ class SetupTest(unittest.TestCase):
         info = plistlib.loads((out / "iosApp/iosApp/Info.plist").read_bytes())
         self.assertEqual(info["CFBundleDisplayName"], APP)
         self.assertEqual(info["CFBundleLocalizations"], ["en", "ru", "kk"])
+        self.assertEqual(info["CFBundleURLTypes"], [{"CFBundleURLSchemes": ["kz.example.dala"]}])
+        self.assertIn('android:scheme="kz.example.dala"', (out / "androidApp/src/main/AndroidManifest.xml").read_text())
+        self.assertIn('"kz.example.dala://"', next(out.rglob("Navigator.kt")).read_text())
         self.assertIn("Dala-App.preferences_pb", next(out.rglob("StorageDataStoreFileName.kt")).read_text())
         self.assertIn("kz.example.dala.language", next(out.rglob("StorageImpl.kt")).read_text())
         package = "kz.example.dala.resources"
@@ -157,6 +160,8 @@ class SetupTest(unittest.TestCase):
         self.setup_project(*OPTIONS, "--platforms", "desktop", "--languages", "kk", "--output", out)
         suite = next(out.rglob("AppScreenshotTest.kt")).read_text()
         self.assertIn('systemLanguage = "kk"', suite)
+        self.assertIn('fun homeCompact()', suite)
+        self.assertIn('import androidx.compose.ui.test.assertIsSelected', suite)
         self.assertIn('System.getenv("GITHUB_ACTIONS")', suite)
         self.assertNotIn("Русский", suite)
         settings = next(out.rglob("SettingsViewModelTest.kt")).read_text()

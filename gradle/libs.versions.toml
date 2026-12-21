@@ -14,9 +14,13 @@ kotlinx-coroutines = "1.11.0"
 ktlint = "15.0.1"
 ktlint-cli = "1.8.0"
 material3 = "1.13.0"
+navigation3 = "1.2.0"
+materialIcons = "1.7.3"
 roborazzi = "1.81.0"
 
 [libraries]
+navigation3-ui = { module = "org.jetbrains.androidx.navigation3:navigation3-ui", version.ref = "navigation3" }
+compose-materialIcons = { module = "org.jetbrains.compose.material:material-icons-core", version.ref = "materialIcons" }
 kotlin-test = { module = "org.jetbrains.kotlin:kotlin-test", version.ref = "kotlin" }
 androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "androidx-activity" }
 compose-uiTooling = { module = "org.jetbrains.compose.ui:ui-tooling", version.ref = "composeMultiplatform" }
