@@ -83,7 +83,7 @@ def configure(args):
 
 def source_patterns(project):
     """Only take build inputs, never a recursive copy of the checkout."""
-    yield from (".editorconfig", ".gitignore", "gradlew", "gradlew.bat", "gradle.properties",
+    yield from ("AGENTS.md", ".editorconfig", ".gitignore", "gradlew", "gradlew.bat", "gradle.properties",
                 "gradle/gradle-daemon-jvm.properties", "gradle/libs.versions.toml",
                 "gradle/wrapper/gradle-wrapper.jar", "gradle/wrapper/gradle-wrapper.properties",
                 "settings.gradle.kts", "build.gradle.kts", ".github/workflows/pr-checks.yml",
@@ -98,7 +98,7 @@ def source_patterns(project):
         sources["shared"].append("jvmTest")
         for module in ("feature/settings", "resources"):
             sources[module] = ["commonMain", "jvmTest"]
-        yield from ("AGENTS.md", ".github/workflows/generate-screenshots.yml")
+        yield ".github/workflows/generate-screenshots.yml"
         if project.languages == LANGUAGES:
             yield "shared/src/jvmTest/screenshots/*.png"
     for module in project.modules:
@@ -201,6 +201,8 @@ def render(path, text, project):
         text = catalog(text, project)
     elif path == "gradle.properties" and "android" not in project.platforms:
         text = text.split("#Android")[0].rstrip() + "\n"
+    elif path == "AGENTS.md" and "desktop" not in project.platforms:
+        text = re.sub(r"^# Screenshot tests\n.*?(?=^# |\Z)", "", text, flags=re.M | re.S).rstrip() + "\n"
     elif path.endswith("pr-checks.yml"):
         text = checks(text, project)
     elif path.endswith(".kt"):

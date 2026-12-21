@@ -134,6 +134,14 @@ class SetupTest(unittest.TestCase):
                     if "desktop" in platforms:
                         expected.add("generate-screenshots.yml")
                     self.assertEqual({p.name for p in (out / ".github/workflows").iterdir()}, expected)
+                    agents = (out / "AGENTS.md").read_text()
+                    self.assertIn("# Logging", agents)
+                    self.assertIn("`:core:logger`", agents)
+                    self.assertIn("Koin", agents)
+                    if "desktop" in platforms:
+                        self.assertEqual(agents, (self.template / "AGENTS.md").read_text())
+                    else:
+                        self.assertNotRegex(agents, r"(?i)screenshot|roborazzi|jvmTest")
                     self.assertEqual("verifyRoborazziJvm" in ci, "desktop" in platforms)
                     self.assertEqual((out / "shared/src/jvmTest").exists(), "desktop" in platforms)
 
