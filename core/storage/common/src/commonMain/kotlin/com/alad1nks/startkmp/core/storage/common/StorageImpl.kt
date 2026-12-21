@@ -13,7 +13,7 @@ internal class StorageImpl(
         return appPreferences.getString(LANGUAGE)
     }
 
-    override suspend fun setDarkTheme(value: Boolean) {
+    override suspend fun setDarkTheme(value: Boolean?) {
         appPreferences.setBoolean(DARK_THEME, value)
     }
 

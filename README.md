@@ -10,11 +10,11 @@ on a modular foundation with a shared Compose Multiplatform UI.
 - Separate modules for UI, use cases, repositories, models, and settings storage.
 - Koin dependency injection, with ViewModel and Flow for UI state.
 - Theme and language persistence using DataStore on Android/iOS/Desktop and `localStorage` in the browser.
-- Light and dark color schemes, with infrastructure for system, Russian, English, and Kazakh language selection.
+- An adaptive Settings screen with system, light and dark themes, plus English, Russian and Kazakh translations.
+- An About section with the app version and platform.
 - A Gradle version catalog and ktlint for Kotlin code.
 
-The current screen is a demo with a button and a greeting. The template does not yet include a settings screen,
-navigation, a network layer, or a database. String resource files are empty; demo text is hardcoded.
+Settings is the initial screen on all platforms. The template does not include navigation, a network layer or a database.
 The GitHub Actions workflows need adapting before use in a new repository.
 
 ## Environment
@@ -36,7 +36,6 @@ See [gradle/libs.versions.toml](gradle/libs.versions.toml) for the version catal
 | Koin / DataStore / Coroutines | 4.2.2 / 1.3.0 / 1.11.0 |
 | AndroidX Activity | 1.13.1 |
 | JetBrains Lifecycle | 2.11.0 |
-| Kotlin Wrappers (kotlin-browser) | 2026.12.3 |
 | ktlint Gradle plugin / ktlint CLI | 15.0.1 / 1.8.0 |
 | Foojay resolver convention | 1.0.0 |
 
@@ -103,8 +102,8 @@ For Web, a browser is required. Gradle is configured for Kotlin/JS; there is no 
 The iOS bundle identifier currently uses `com.alad1nks.startkmp.startkmp$(TEAM_ID)`;
 set your own identifier explicitly. `TEAM_ID` is also used for application signing.
 
-Resource imports in `App.kt` currently start with `startkmp.shared.generated.resources`.
-After changing the project name, sync Gradle and update the imports to match the generated package.
+The generated Compose Resources package is set by `packageOfResClass` in `resources/build.gradle.kts`.
+Keep it aligned with the Kotlin resource imports when renaming the base package.
 Do not edit generated files in `build/`.
 
 You can keep the module names `shared`, `androidApp`, `desktopApp`, and `webApp`, and the framework name `Shared`.
@@ -121,7 +120,7 @@ in sync with both names.
      'startkmp|start-kmp|alad1nks' .
    ```
 
-5. Sync the project in your IDE, build the platforms you need, and replace the demo screen with your own.
+5. Sync the project in your IDE, build the platforms you need, and choose your initial screen in `App.kt`.
    Update this README for your application.
 
 ## Running and building
@@ -196,7 +195,8 @@ These commands build the framework. Build the complete iOS application and distr
 | [iosApp](iosApp) | Xcode project and SwiftUI wrapper around `MainViewController` |
 | [desktopApp](desktopApp) | JVM entry point, window, and installer configuration |
 | [webApp](webApp) | Browser entry point using `ComposeViewport`, HTML, and CSS |
-| [shared](shared) | Shared `App`, demo UI, `MainViewModel`, DI setup, and platform adapters |
+| [shared](shared) | App-wide theme and language, Koin setup and platform adapters |
+| [feature/settings](feature/settings) | Material 3 settings UI, `SettingsState`, `SettingsViewModel` and `SettingsModule` |
 | [core/model](core/model) | Shared models, currently `Language` |
 | [core/domain](core/domain) | `GetDarkTheme`, `SetDarkTheme`, `GetLanguage`, `SetLanguage`, and their implementations |
 | [core/data](core/data) | `SettingsRepository`, mapping stored language codes to the model |
@@ -204,12 +204,12 @@ These commands build the framework. Build the complete iOS application and distr
 | [core/storage/datastore](core/storage/datastore) | DataStore Preferences for Android, iOS, and JVM |
 | [core/storage/js](core/storage/js) | `AppPreferences` implementation backed by browser `localStorage` |
 | [core/designsystem](core/designsystem) | `AppTheme` and Material 3 color schemes |
-| [resources](resources) | Shared string resources and the `AppResource` placeholder |
+| [resources](resources) | Compose Resources translations, `LocalAppLanguage` and `appString` |
 
 Settings access flow:
 
 ```text
-App → MainViewModel → GetDarkTheme / GetLanguage
+App → SettingsViewModel → GetDarkTheme / SetDarkTheme / GetLanguage / SetLanguage
                            ↓
                     SettingsRepository
                            ↓
@@ -223,7 +223,7 @@ The concrete storage implementation is connected through platform-specific depen
 
 Shared code lives in `src/commonMain`; platform code lives in `androidMain`, `iosMain`, `jvmMain`, and `jsMain`.
 The `webApp` entry point is in `webMain`, while the `desktopApp` entry point is in `main`.
-Platform differences use `expect`/`actual` declarations for `getPlatform`, `LocalAppLocale`,
+Platform differences use `expect`/`actual` declarations for `getPlatform`,
 `PlatformModules`, and the DataStore file path.
 
 `App()` creates a `KoinApplication` and loads `CommonModules + PlatformModules`.
@@ -232,13 +232,15 @@ platform modules register the `AppPreferences` implementation.
 
 ### Theme, language, and settings persistence
 
-`MainViewModel` exposes theme and language flows. `App` applies the theme through `AppTheme`
-and the language through `LocalAppLocale`.
-The `SetDarkTheme` and `SetLanguage` use cases are already registered in Koin, but their UI still needs to be added.
+The app observes a single `SettingsViewModel` from `:feature:settings` and passes its state and callbacks
+to `SettingsScreen`. Theme and language changes apply at the app root. The screen scrolls, uses two
+columns on wide windows and stacks theme options when space or font size calls for it.
 
-When no theme is saved, `GetDarkThemeImpl` returns `false`, selecting the light theme after settings are read.
-The system theme is used only as the initial value when the UI subscribes.
-An unknown or missing language code maps to `Language.SYSTEM`.
+The `dark_theme` Boolean keeps its original meaning. Light writes `false`, dark writes `true` and
+system removes the key so the UI follows `isSystemInDarkTheme()`. The `language` key stores `en`,
+`ru`, `kk` or `system`. Unknown and missing codes also follow the system locale. English is the fallback.
+Android supplies the version from BuildConfig and iOS reads the bundle version. Desktop and Web use
+the default version in `App.kt` (1.0.0). Keep it aligned with the Desktop package version.
 
 | Platform | Settings location |
 | --- | --- |
@@ -253,15 +255,17 @@ On Web, applications on the same origin share these keys; add an application-spe
 
 ### Extending the template
 
-- Add shared screens and their ViewModels to `shared`; put shared UI components and themes in `core/designsystem`.
+- Place screens and ViewModels in feature modules and connect them from `shared`. Keep common UI in `core/designsystem`.
 - Put models in `core/model`, use cases in `core/domain`, and data access in `core/data`.
 - For a new setting, extend `Storage`/`StorageImpl`, the repository, and the use cases.
   If strings and Booleans are sufficient, `AppPreferences` already provides the required operations.
 - Register dependencies in the DI module for the relevant layer. Connect new Koin modules through
   `CommonModules` or the platform's `PlatformModules`; include new Gradle modules in `settings.gradle.kts`.
 - Add strings to `resources/src/commonMain/composeResources/values/strings.xml`,
-  with translations in `values-ru` and `values-kk`. For a new language, extend `Language` and add a resource directory.
-  The demo image is currently stored separately in `shared/src/commonMain/composeResources`.
+  with translations in `values-ru` and `values-kk`. Use `appString(Res.string.settings)` for app-localized UI.
+  The `prepareLocalizedResources` task generates language-specific keys from these same files so a language
+  can be selected independently of the browser or process locale. For a new language, update the task's
+  language map, the `Language` enum, translations and picker.
 
 ## Checks
 
@@ -274,18 +278,22 @@ The first command checks Kotlin code; the second fixes formatting and modifies f
 Rules are defined in [.editorconfig](.editorconfig); ktlint is applied to all Gradle subprojects.
 The `ktlint-cli` version catalog entry sets the CLI version independently of the `ktlint` Gradle plugin version.
 
-Add cross-platform tests to `shared/src/commonTest/kotlin` using `kotlin-test` and run them on the JVM:
+Run the settings, resource and shared checks locally with
 
 ```bash
-./gradlew :shared:jvmTest
+./gradlew :shared:jvmTest :shared:ktlintCheck
+./gradlew :feature:settings:jvmTest :feature:settings:ktlintCheck :resources:jvmTest
 ```
 
-Before adding tests to other modules, configure the required dependencies in their `build.gradle.kts` files.
+The feature tests use isolated temporary DataStore files to check existing keys, selection,
+restoration across sessions and the return to system defaults. The resource test loads translations
+and checks the English fallback without rendering the UI.
 
 ### Screenshot tests
 
-Roborazzi Desktop checks the shared Compose UI at 360 × 640 in light and dark themes, before
-and after clicking the button. Any pixel difference fails verification. References live in
+Roborazzi Desktop checks system light and dark mode, selecting dark mode and Russian, and
+selecting light mode and Kazakh in a wide window. Tests use fixed platform and version strings,
+360 × 640 or 960 × 640 dimensions and zero pixel tolerance. References live in
 `shared/src/jvmTest/screenshots/`. Both workflows use `ubuntu-latest`, Amazon Corretto 21 and Xvfb.
 
 Run `./gradlew :shared:jvmTest :shared:ktlintCheck` locally. The screenshot tests compile and

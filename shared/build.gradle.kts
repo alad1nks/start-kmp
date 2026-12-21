@@ -56,7 +56,6 @@ kotlin {
             implementation(libs.compose.material3)
             implementation(libs.compose.ui)
             implementation(libs.compose.components.resources)
-            implementation(libs.compose.uiToolingPreview)
             implementation(libs.androidx.lifecycle.viewmodelCompose)
             implementation(libs.androidx.lifecycle.runtimeCompose)
             implementation(libs.koin.core)
@@ -69,6 +68,7 @@ kotlin {
             implementation(projects.core.model)
             implementation(projects.core.storage.common)
             implementation(projects.resources)
+            implementation(projects.feature.settings)
 
             implementation(project.dependencies.platform(libs.koin.bom))
         }
@@ -79,8 +79,6 @@ kotlin {
             implementation(projects.core.storage.datastore)
         }
         jsMain.dependencies {
-            implementation(libs.wrappers.browser)
-
             implementation(projects.core.storage.js)
         }
         jvmMain.dependencies {

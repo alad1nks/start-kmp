@@ -9,5 +9,5 @@ interface AppPreferences {
 
     suspend fun setString(key: String, value: String)
 
-    suspend fun setBoolean(key: String, value: Boolean)
+    suspend fun setBoolean(key: String, value: Boolean?)
 }

@@ -20,7 +20,7 @@ class SettingsRepository(
         }
     }
 
-    suspend fun setDarkTheme(value: Boolean) {
+    suspend fun setDarkTheme(value: Boolean?) {
         storage.setDarkTheme(value)
     }
 

@@ -1,10 +1,15 @@
 package com.alad1nks.startkmp.ui
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
-import com.alad1nks.startkmp.feature.designsystem.theme.AppTheme
+import com.alad1nks.startkmp.feature.settings.SettingsState
 import com.dropbox.differ.SimpleImageComparator
 import com.github.takahirom.roborazzi.RoborazziOptions
 import io.github.takahirom.roborazzi.captureRoboImage
@@ -21,33 +26,69 @@ class AppScreenshotTest {
         )
 
     @Test
-    fun lightCollapsed() = checkScreen(dark = false, expanded = false)
+    fun systemLight() =
+        checkScreen("system-light") {
+            onNodeWithText("Settings").assertExists()
+            onNodeWithText("Appearance").assertExists()
+        }
 
     @Test
-    fun lightExpanded() = checkScreen(dark = false, expanded = true)
+    fun darkRussian() =
+        checkScreen("dark-ru") {
+            onNodeWithText("Dark").performClick()
+            onNodeWithText("Русский").performClick()
+            onNodeWithText("Настройки").assertExists()
+            onNodeWithText("Тёмная").assertIsSelected()
+            onNodeWithText("Русский").assertIsSelected()
+        }
 
     @Test
-    fun darkCollapsed() = checkScreen(dark = true, expanded = false)
+    fun lightKazakhWide() =
+        checkScreen("light-kk-wide", width = 960, systemDark = true) {
+            onNodeWithText("Light").performClick()
+            onNodeWithText("Қазақша").performClick()
+            onNodeWithText("Баптаулар").assertExists()
+            onNodeWithText("Ашық").assertIsSelected()
+            onNodeWithText("Қазақша").assertIsSelected()
+        }
 
     @Test
-    fun darkExpanded() = checkScreen(dark = true, expanded = true)
+    fun restoreSystemDark() =
+        checkScreen("system-dark", systemDark = true) {
+            onNodeWithText("Light").performClick()
+            onNodeWithText("Русский").performClick()
+            onNodeWithText("Системная").performClick()
+            onNodeWithText("Системная").assertIsSelected()
+            onNodeWithText("Системный").performClick()
+            onNodeWithText("Settings").assertExists()
+        }
 
-    private fun checkScreen(dark: Boolean, expanded: Boolean) {
+    private fun checkScreen(
+        name: String,
+        width: Int = 360,
+        systemDark: Boolean = false,
+        interact: ComposeUiTest.() -> Unit,
+    ) {
         assumeTrue("Screenshots run only in GitHub Actions", System.getenv("GITHUB_ACTIONS") == "true")
-        val theme = if (dark) "dark" else "light"
-        val state = if (expanded) "expanded" else "collapsed"
-        runDesktopComposeUiTest(width = 360, height = 640) {
+        runDesktopComposeUiTest(width = width, height = 640) {
+            var state by mutableStateOf(SettingsState())
             setContent {
-                AppTheme(darkTheme = dark) {
-                    AppContent { "Hello, Java 21!" }
-                }
+                AppContent(
+                    state = state,
+                    version = "1.0.0",
+                    platform = "Desktop · Java 21",
+                    systemDark = systemDark,
+                    systemLanguage = "en",
+                    onThemeSelected = { state = state.copy(darkTheme = it) },
+                    onLanguageSelected = { state = state.copy(language = it) },
+                )
             }
-            if (expanded) {
-                onNodeWithText("Click me!").performClick()
-                onNodeWithText("Compose: Hello, Java 21!").assertExists()
-            }
+            interact()
+            onNodeWithText("1.0.0").assertExists()
+            mainClock.advanceTimeBy(1_000)
+            waitForIdle()
             captureToImage().captureRoboImage(
-                filePath = "src/jvmTest/screenshots/$theme-$state.png",
+                filePath = "src/jvmTest/screenshots/settings-$name.png",
                 roborazziOptions = RoborazziOptions(compareOptions = strictComparison),
             )
         }

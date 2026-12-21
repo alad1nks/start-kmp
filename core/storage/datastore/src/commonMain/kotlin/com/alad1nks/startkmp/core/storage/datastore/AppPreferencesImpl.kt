@@ -30,9 +30,14 @@ internal class AppPreferencesImpl(
         }
     }
 
-    override suspend fun setBoolean(key: String, value: Boolean) {
+    override suspend fun setBoolean(key: String, value: Boolean?) {
         dataStore.edit { preferences ->
-            preferences[booleanPreferencesKey(key)] = value
+            val preference = booleanPreferencesKey(key)
+            if (value == null) {
+                preferences.remove(preference)
+            } else {
+                preferences[preference] = value
+            }
         }
     }
 }

@@ -7,7 +7,7 @@ interface Storage {
 
     fun getLanguageCode(): Flow<String?>
 
-    suspend fun setDarkTheme(value: Boolean)
+    suspend fun setDarkTheme(value: Boolean?)
 
     suspend fun setLanguageCode(value: String)
 }

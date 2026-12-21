@@ -1,2 +1,13 @@
 <resources>
+    <string name="settings">Настройки</string>
+    <string name="appearance">Внешний вид</string>
+    <string name="theme">Тема</string>
+    <string name="theme_system">Системная</string>
+    <string name="theme_light">Светлая</string>
+    <string name="theme_dark">Тёмная</string>
+    <string name="language">Язык</string>
+    <string name="language_system">Системный</string>
+    <string name="about">О приложении</string>
+    <string name="version">Версия</string>
+    <string name="platform">Платформа</string>
 </resources>
