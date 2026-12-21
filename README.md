@@ -1,8 +1,7 @@
 # start-kmp
 
 A Kotlin Multiplatform starter template for new Android, iOS, Desktop (JVM), and Web (Kotlin/JS) applications.
-Clone this repository, replace the application name, identifiers, and publishing settings, and build your app
-on a modular foundation with a shared Compose Multiplatform UI.
+Run [setup.sh](#creating-your-own-project) to generate an independent app with a shared Compose Multiplatform UI.
 
 ## Included features
 
@@ -15,7 +14,7 @@ on a modular foundation with a shared Compose Multiplatform UI.
 
 The current screen is a demo with a button and a greeting. The template does not yet include a settings screen,
 navigation, a network layer, or a database. String resource files are empty; demo text is hardcoded.
-The GitHub Actions workflows need adapting before use in a new repository.
+The sections below the setup guide describe the full template checkout.
 
 ## Environment
 
@@ -66,63 +65,74 @@ For Web, a browser is required. Gradle is configured for Kotlin/JS; there is no 
 
 ## Creating your own project
 
-1. Clone the template into a new application directory:
+Use Python 3.9+ (standard library only) and a POSIX shell. Start from a fresh checkout.
+The generator reads the template and creates a **new directory** beside it. The original
+checkout stays intact, so you can generate several projects from it.
 
-   ```bash
-   git clone https://github.com/alad1nks/start-kmp.git my-app
-   cd my-app
-   ```
+```bash
+git clone https://github.com/alad1nks/start-kmp.git
+cd start-kmp
+./setup.sh
+```
 
-2. Create an empty repository of your own and replace `origin` with its URL:
+Enter the display name, Gradle project name and base package. Press Enter at the last two
+prompts to include all four platforms and all three languages. To preview the same process
+without writing files, run `./setup.sh --dry-run`.
 
-   ```bash
-   git remote set-url origin https://github.com/YOUR_ACCOUNT/YOUR_REPOSITORY.git
-   ```
+For an unattended build, pass `--non-interactive` and all three names. For example, preview
+a mobile app with Russian and Kazakh, then repeat without `--dry-run` to create it.
 
-   This preserves the template's Git history. Before the first push, adapt or remove the workflows
-   described in the GitHub Actions section.
+```bash
+./setup.sh --non-interactive --app-name "Мой город" --project-name my-city \
+  --package kz.example.mycity --platforms android,ios --languages ru,kk \
+  --output ../my-city --dry-run
+```
 
-3. Rename the application using the table below. For example, use `myapp` as the project name
-   and `com.example.myapp` as the base package. IDE refactoring can update Kotlin package declarations,
-   imports, and source directories together.
+To create the full project with the default platform and language lists, run
 
-| What to replace | Location |
-| --- | --- |
-| `rootProject.name = "startkmp"` | [settings.gradle.kts](settings.gradle.kts) |
-| `com.alad1nks.startkmp`: packages, imports, and matching directories | Kotlin sources across all modules |
-| `namespace` in all Android/KMP modules; application `applicationId`, `versionCode`, and `versionName` | Module `build.gradle.kts` files, including [androidApp/build.gradle.kts](androidApp/build.gradle.kts) |
-| Android application name and icons | [strings.xml](androidApp/src/main/res/values/strings.xml), `mipmap*` and `drawable*` resources in `androidApp/src/main/res` |
-| `PRODUCT_NAME`, `PRODUCT_BUNDLE_IDENTIFIER`, `TEAM_ID`, and versions | [Config.xcconfig](iosApp/Configuration/Config.xcconfig) |
-| References to `startkmp.app` and the iOS icon | [project.pbxproj](iosApp/iosApp.xcodeproj/project.pbxproj), [AppIcon.appiconset](iosApp/iosApp/Assets.xcassets/AppIcon.appiconset) |
-| Desktop `mainClass`, `packageName`, and `packageVersion` | [desktopApp/build.gradle.kts](desktopApp/build.gradle.kts) |
-| Desktop window title | [main.kt](desktopApp/src/main/kotlin/com/alad1nks/startkmp/main.kt) |
-| Web page title | [index.html](webApp/src/webMain/resources/index.html) |
-| Settings file name `startkmp.preferences_pb` | [StorageDataStoreFileName.kt](core/storage/datastore/src/commonMain/kotlin/com/alad1nks/startkmp/core/storage/datastore/StorageDataStoreFileName.kt) |
-| Publishing repository, artifact paths and names, and commit author | [.github/workflows](.github/workflows) |
+```bash
+./setup.sh --non-interactive --app-name "My Notes" --project-name my-notes --package org.example.notes
+cd ../my-notes
+git init -b main
+./gradlew :shared:jvmTest :shared:ktlintCheck
+```
 
-The iOS bundle identifier currently uses `com.alad1nks.startkmp.startkmp$(TEAM_ID)`;
-set your own identifier explicitly. `TEAM_ID` is also used for application signing.
+Read the generated README for platform commands. Configure your own Git remote before pushing.
+The generator runs no Git, Gradle or network commands. It excludes Git metadata, local properties,
+build outputs, signing keys, setup tools and release/deploy automation. It copies the Gradle wrapper JAR,
+icons and any selected screenshot references byte for byte. It checks generated paths and text
+for leftover `startkmp`, `start-kmp` and `alad1nks` identifiers before writing.
 
-Resource imports in `App.kt` currently start with `startkmp.shared.generated.resources`.
-After changing the project name, sync Gradle and update the imports to match the generated package.
-Do not edit generated files in `build/`.
+### Options and limitations
 
-You can keep the module names `shared`, `androidApp`, `desktopApp`, and `webApp`, and the framework name `Shared`.
-If you rename `Shared`, update both `baseName` in `shared/build.gradle.kts`
-and `import Shared` in `iosApp/iosApp/ContentView.swift`. If you rename `webApp`, also check
-its `webApp.js` script reference in HTML. If you rename `shared`, update the Gradle command in the Xcode build phase.
-Keep the framework name and path in [configure_ios_release.py](.github/scripts/configure_ios_release.py)
-in sync with both names.
+- `--app-name` sets the Android label, iOS display name, Desktop window title and Web title.
+  Use printable text without Xcode build-setting substitutions. Quote names containing spaces in the shell.
+- `--project-name` sets the Gradle root name, iOS product and DataStore filename prefix.
+  Start with an ASCII letter and use letters, digits and single internal hyphens (up to 80 characters).
+- `--package` (alias `--base-package`) sets Kotlin packages and paths, Android namespaces,
+  application ID, iOS bundle ID, Desktop entry point and package name, and preference key prefix.
+  Use up to 100 characters with at least two dot-separated segments of lowercase ASCII letters and digits, each beginning
+  with a letter. Avoid language keywords and the reserved prefixes `android`, `java` and `kotlin`.
+  Shared Compose imports use `<package>.shared.generated.resources` explicitly.
+- `--platforms` accepts `android,ios,desktop,web` or any nonempty subset. Only selected apps,
+  targets, storage backends and PR checks are included. Desktop includes the JVM tests,
+  Roborazzi and the manual screenshot workflow. Without Desktop, use `./gradlew ktlintCheck`
+  and the selected platform build commands. Render screenshots only in GitHub Actions.
+- `--languages` accepts `en,ru,kk` or any nonempty subset. Both lists are case-insensitive,
+  accept `all` and reject duplicates. `Language.SYSTEM` remains available. The first enabled
+  language in EN → RU → KK order supplies the unqualified `values` resources, iOS development
+  region and Web page language. Other enabled languages get qualified directories.
+  Resource files are placeholders. The demo text stays in English until you localize it.
+- `--output` specifies a new path outside the template, relative to the current working directory
+  or absolute. The parent must exist. Existing destinations, including empty directories and
+  symlinks, are rejected. The default is a sibling directory named after the Gradle project.
+- Run `./setup.sh --help` for the CLI summary. On Windows use `python -B tools/project_init.py`
+  with the same options. The generator targets this template's source layout and Gradle scripts.
+  Run it before customizing them. Set signing credentials, versions, icons and release automation
+  yourself. Module names, the `Shared` framework and the `webApp.js` entry point stay unchanged.
 
-4. Check for remaining references to the original project using ripgrep:
-
-   ```bash
-   rg -n --hidden -g '!.git' -g '!**/build/**' -g '!.gradle' -g '!.kotlin' \
-     'startkmp|start-kmp|alad1nks' .
-   ```
-
-5. Sync the project in your IDE, build the platforms you need, and replace the demo screen with your own.
-   Update this README for your application.
+To test the generator from a Git checkout, run `python3 -m unittest discover -s tools`.
+The tests use temporary copies under `build/` and check every nonempty platform combination.
 
 ## Running and building
 
@@ -315,7 +325,8 @@ If nothing changes, no follow-up PR is needed. See [AGENTS.md](AGENTS.md) for ag
 
 ## GitHub Actions
 
-The current workflows contain settings for the original project and need adapting after cloning.
+These workflows belong to the template. Generated projects include only the selected PR checks
+and, with Desktop, the manual screenshot workflow.
 They use Amazon Corretto 21, matching the Gradle daemon criteria, and the following Actions versions:
 `actions/checkout@v7.0.1`, `actions/setup-java@v6.0.1`,
 `actions/upload-artifact@v7.0.1`, `actions/download-artifact@v8.0.1`.
@@ -325,7 +336,7 @@ The JS check runs `:webApp:jsBrowserProductionWebpack` without preparing externa
 
 | Workflow | Trigger | Configured behavior |
 | --- | --- | --- |
-| [pr-checks.yml](.github/workflows/pr-checks.yml) | PR targeting `main` or `master` | Android, iOS framework, JS, and JVM builds, screenshot tests and ktlint |
+| [pr-checks.yml](.github/workflows/pr-checks.yml) | PR targeting `main` or `master` | Project generator tests, Android, iOS framework, JS and JVM builds, screenshot tests and ktlint |
 | [generate-screenshots.yml](.github/workflows/generate-screenshots.yml) | Manual run on a feature branch | Record, verify and commit screenshot references |
 | [build-and-deploy.yml](.github/workflows/build-and-deploy.yml) | Manual run on any branch | Publish the signed APK to `startkmp/<branch>/startkmp.apk` in `alad1nks/alad1nks.github.io` |
 | [create-release-mobile.yml](.github/workflows/create-release-mobile.yml) | Manual run on `main` | Create the next version branch and start Release mobile |
