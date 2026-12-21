@@ -215,7 +215,7 @@ These commands build the framework. Build the complete iOS application and distr
 | [core/storage/common](core/storage/common) | `AppPreferences` and `Storage` contracts, and the shared `StorageImpl` implementation |
 | [core/storage/datastore](core/storage/datastore) | DataStore Preferences for Android, iOS, and JVM |
 | [core/storage/js](core/storage/js) | `AppPreferences` implementation backed by browser `localStorage` |
-| [core/designsystem](core/designsystem) | `AppTheme` and Material 3 color schemes |
+| [core/designsystem](core/designsystem) | `AppTheme`, spacing, typography, shapes and reusable Compose controls |
 | [resources](resources) | Compose Resources translations, `LocalAppLanguage` and `appString` |
 
 Settings access flow:
@@ -241,6 +241,17 @@ Platform differences use `expect`/`actual` declarations for `getPlatform`,
 `App()` creates a `KoinApplication` and loads `CommonModules + PlatformModules`.
 Common modules register the ViewModel, use cases, repository, and `Storage`;
 platform modules register the `AppPreferences` implementation.
+
+### Component catalog
+
+Android debug builds install a second launcher entry, **Component catalog**. Open it to try both themes,
+form validation, a confirmation dialog and the transition from an error to an empty state. The catalog
+follows the device language and keeps its state separate from app settings. Android Studio previews
+live in `ComponentCatalogActivity.kt`.
+
+In shared screens, wrap components in `AppTheme` and use `MaterialTheme.typography`, `MaterialTheme.shapes`
+and `AppSpacing`. Pass translated labels and callbacks to the controls. Default actions and state labels
+follow `LocalAppLanguage`. The screen handles insets around `AppTopBar`.
 
 ### Theme, language, and settings persistence
 
