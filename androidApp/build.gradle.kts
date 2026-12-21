@@ -29,6 +29,10 @@ android {
             }
     }
 
+    buildFeatures {
+        buildConfig = true
+    }
+
     defaultConfig {
         applicationId = "com.alad1nks.startkmp"
         minSdk = libs.versions.android.minSdk.get().toInt()

@@ -23,7 +23,7 @@ internal class AppPreferencesImpl : AppPreferences {
     override fun getBoolean(key: String): Flow<Boolean?> {
         if (key !in booleanPreferences.value) {
             val booleanPreferencesCopy = booleanPreferences.value.toMutableMap()
-            booleanPreferencesCopy[key] = localStorage.getItem(key)?.toBoolean()
+            booleanPreferencesCopy[key] = localStorage.getItem(key)?.toBooleanStrictOrNull()
             booleanPreferences.value = booleanPreferencesCopy.toMap()
         }
 
@@ -38,11 +38,15 @@ internal class AppPreferencesImpl : AppPreferences {
         localStorage.setItem(key, value)
     }
 
-    override suspend fun setBoolean(key: String, value: Boolean) {
+    override suspend fun setBoolean(key: String, value: Boolean?) {
         val booleanPreferencesCopy = booleanPreferences.value.toMutableMap()
         booleanPreferencesCopy[key] = value
         booleanPreferences.value = booleanPreferencesCopy.toMap()
 
-        localStorage.setItem(key, value.toString())
+        if (value == null) {
+            localStorage.removeItem(key)
+        } else {
+            localStorage.setItem(key, value.toString())
+        }
     }
 }

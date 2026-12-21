@@ -1,2 +1,13 @@
 <resources>
+    <string name="settings">Баптаулар</string>
+    <string name="appearance">Сыртқы көрініс</string>
+    <string name="theme">Тақырып</string>
+    <string name="theme_system">Жүйелік</string>
+    <string name="theme_light">Ашық</string>
+    <string name="theme_dark">Қараңғы</string>
+    <string name="language">Тіл</string>
+    <string name="language_system">Жүйелік</string>
+    <string name="about">Қолданба туралы</string>
+    <string name="version">Нұсқа</string>
+    <string name="platform">Платформа</string>
 </resources>

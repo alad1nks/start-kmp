@@ -31,7 +31,7 @@ class Project:
 
     @property
     def modules(self):
-        modules = ["shared", "resources", "core/data", "core/designsystem", "core/domain",
+        modules = ["shared", "feature/settings", "resources", "core/data", "core/designsystem", "core/domain",
                    "core/model", "core/storage/common"]
         if "web" in self.platforms:
             modules.append("core/storage/js")
@@ -87,7 +87,7 @@ def source_patterns(project):
                 "gradle/gradle-daemon-jvm.properties", "gradle/libs.versions.toml",
                 "gradle/wrapper/gradle-wrapper.jar", "gradle/wrapper/gradle-wrapper.properties",
                 "settings.gradle.kts", "build.gradle.kts", ".github/workflows/pr-checks.yml",
-                "shared/src/commonMain/composeResources/drawable/*.xml")
+                f"{RESOURCES}/values/languages.xml")
     sources = {"androidApp": ["main"], "desktopApp": ["main"], "webApp": ["webMain"],
                "core/storage/js": ["jsMain"]}
     targets = [TARGETS[p] + "Main" for p in project.platforms]
@@ -95,7 +95,9 @@ def source_patterns(project):
     sources["core/storage/datastore"] = ["commonMain", *(t for t in targets if t != "jsMain")]
     if "desktop" in project.platforms:
         sources["shared"].append("jvmTest")
-        yield from ("AGENTS.md", ".github/workflows/generate-screenshots.yml", "shared/src/jvmTest/screenshots/*.png")
+        yield from ("AGENTS.md", ".github/workflows/generate-screenshots.yml")
+        if project.languages == LANGUAGES:
+            yield "shared/src/jvmTest/screenshots/*.png"
     for module in project.modules:
         yield f"{module}/build.gradle.kts"
         for source in sources.get(module, ["commonMain"]):
@@ -145,9 +147,12 @@ def gradle(path, text, project):
     for platform, target in TARGETS.items():
         if platform not in project.platforms:
             drop_block(target + "Main.dependencies {")
-    if path == "shared/build.gradle.kts":
-        # Explicit package also works for Gradle names containing hyphens.
-        text += '\ncompose.resources {\n    packageOfResClass = "' + project.package + '.shared.generated.resources"\n}\n'
+    if path == "resources/build.gradle.kts":
+        folders = [f'"{project.languages[0]}" to "values"']
+        folders.extend(f'"{code}" to "values-{code}"' for code in project.languages[1:])
+        mapping = ", ".join(folders)
+        text = re.sub(r'for \(\(language, folder\) in mapOf\(.*?\)\)',
+                      f"for ((language, folder) in mapOf({mapping}))", text)
     return re.sub(r"\n{3,}", "\n\n", text.strip()).replace("{\n\n", "{\n").replace("\n\n}", "\n}") + "\n"
 
 
@@ -158,8 +163,6 @@ def catalog(text, project):
                      "androidx-activity", "compose-uiTooling "])
     if "desktop" not in project.platforms:
         omit.extend(["roborazzi", "kotlinJvm ", "kotlinx-coroutines-swing ", "compose-uiTest "])
-    if "web" not in project.platforms:
-        omit.extend(["kotlin-wrappers ", "wrappers-browser "])
     if "core/storage/datastore" not in project.modules:
         omit.append("datastore")
     return "".join(line for line in text.splitlines(True) if not line.startswith(tuple(omit)))
@@ -175,9 +178,7 @@ def checks(text, project):
     return header + "jobs:\n" + selected.replace("./gradlew jvmJar", "./gradlew :desktopApp:jar").rstrip() + "\n"
 
 
-def kotlin(text, project):
-    text = text.replace("startkmp.shared.generated.resources", project.package + ".shared.generated.resources")
-
+def kotlin(text):
     # Match the ktlint default order, with Java and Kotlin imports last.
     def imports(match):
         lines = match[0].splitlines()
@@ -199,16 +200,35 @@ def render(path, text, project):
     elif path.endswith("pr-checks.yml"):
         text = checks(text, project)
     elif path.endswith(".kt"):
-        text = kotlin(text, project)
+        text = kotlin(text)
         if path.endswith("/Language.kt"):
             for code in set(LANGUAGES) - set(project.languages):
                 text = re.sub(rf'^    [A-Z]+\("{code}"\),\n', "", text, flags=re.M)
+        elif path.endswith("/SettingsScreen.kt"):
+            for code in set(LANGUAGES) - set(project.languages):
+                text = re.sub(rf"^.*\.language_{code},?\n", "", text, flags=re.M)
+        elif path.endswith("/AppResource.kt"):
+            text = text.replace('"en_$key"', f'"{default}_$key"')
+        elif path.endswith("/AppScreenshotTest.kt") and project.languages != LANGUAGES:
+            # The full interaction suite assumes all three language rows exist.
+            text = re.sub(r"^import .*\.(assertIsSelected|performClick)\n", "", text, flags=re.M)
+            text = re.sub(r"    @Test.*?(?=    private fun checkScreen)", """    @Test
+    fun systemLight() = checkScreen("system-light") {}
+
+    @Test
+    fun systemDark() = checkScreen("system-dark", systemDark = true) {}
+
+""", text, flags=re.S)
+            text = text.replace('systemLanguage = "en"', f'systemLanguage = "{default}"')
         elif path.endswith("/StorageImpl.kt"):
             for key in ("dark_theme", "language"):
                 text = text.replace(f'"{key}"', f'"{project.package}.{key}"')
         elif path.startswith("desktopApp/"):
             title = re.sub(r'(["\\$])', r'\\\1', project.app)
             text = text.replace("startkmp", title)
+    elif path == f"{RESOURCES}/values/languages.xml":
+        for code in set(LANGUAGES) - set(project.languages):
+            text = re.sub(rf'^.*name="language_{code}".*\n', "", text, flags=re.M)
     elif path.startswith("androidApp/") and path.endswith("/strings.xml"):
         title = html.escape(re.sub(r'(["\\])', r'\\\1', project.app), quote=False)
         text = text.replace('>startkmp<', f' formatted="false">"{title}"<')
@@ -235,6 +255,9 @@ def readme(project):
                    "Render screenshots only in GitHub Actions (see AGENTS.md).",
         "web": "Web — run `./gradlew :webApp:jsBrowserDevelopmentRun`.",
     }
+    if "desktop" in project.platforms and project.languages != LANGUAGES:
+        instructions["desktop"] += (" Run Generate screenshots on a feature branch before the first PR "
+                                    "to record references for the selected languages.")
     return (f"# {project.name}\n\nBase package `{project.package}`. "
             f"Enabled languages are {', '.join(project.languages)}. The default values directory uses {project.languages[0]}.\n\n"
             "Use JDK 21 and run `./gradlew ktlintCheck` from the project root.\n\n" +

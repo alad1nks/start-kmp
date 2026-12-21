@@ -1,0 +1,103 @@
+package com.alad1nks.startkmp.feature.settings
+
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import com.alad1nks.startkmp.core.data.di.DataModule
+import com.alad1nks.startkmp.core.domain.di.DomainModule
+import com.alad1nks.startkmp.core.model.Language
+import com.alad1nks.startkmp.core.storage.common.AppPreferences
+import com.alad1nks.startkmp.core.storage.common.di.StorageCommonModule
+import com.alad1nks.startkmp.core.storage.datastore.di.StorageDataStoreModule
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.koin.dsl.koinApplication
+import org.koin.dsl.module
+import java.io.File
+import kotlin.io.path.createTempDirectory
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+
+class SettingsViewModelTest {
+    @Test
+    fun restoresChoicesAndReturnsToSystem() =
+        withPreferences { file ->
+            session(file) { model, _ ->
+                assertEquals(SettingsState(), model.state.first())
+                model.selectTheme(false)
+                model.selectLanguage(Language.RUSSIAN)
+                model.await(SettingsState(false, Language.RUSSIAN))
+            }
+            session(file) { model, _ ->
+                assertEquals(SettingsState(false, Language.RUSSIAN), model.state.first())
+                model.selectTheme(true)
+                model.selectLanguage(Language.KAZAKH)
+                model.await(SettingsState(true, Language.KAZAKH))
+            }
+            session(file) { model, preferences ->
+                assertEquals(SettingsState(true, Language.KAZAKH), model.state.first())
+                model.selectLanguage(Language.ENGLISH)
+                model.await(SettingsState(true, Language.ENGLISH))
+                model.selectTheme(null)
+                model.selectLanguage(Language.SYSTEM)
+                model.await(SettingsState())
+                assertNull(preferences.getBoolean("dark_theme").first())
+                assertEquals("system", preferences.getString("language").first())
+            }
+            session(file) { model, _ ->
+                assertEquals(SettingsState(), model.state.first())
+            }
+        }
+
+    @Test
+    fun readsExistingKeysAndFallsBackForUnknownLanguage() =
+        withPreferences { file ->
+            session(file) { model, preferences ->
+                preferences.setBoolean("dark_theme", false)
+                preferences.setString("language", "ru")
+                assertEquals(SettingsState(false, Language.RUSSIAN), model.state.first())
+                preferences.setBoolean("dark_theme", true)
+                preferences.setString("language", "unknown")
+                assertEquals(SettingsState(true, Language.SYSTEM), model.state.first())
+            }
+        }
+
+    private suspend fun SettingsViewModel.await(expected: SettingsState) {
+        withTimeout(5_000) { state.first { it == expected } }
+    }
+
+    private fun withPreferences(block: suspend (File) -> Unit) {
+        val directory = createTempDirectory().toFile()
+        try {
+            runBlocking { block(directory.resolve("test.preferences_pb")) }
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    private suspend fun session(file: File, block: suspend (SettingsViewModel, AppPreferences) -> Unit) {
+        val job = Job()
+        val store = PreferenceDataStoreFactory.create(scope = CoroutineScope(Dispatchers.IO + job)) { file }
+        val app =
+            koinApplication {
+                modules(
+                    StorageDataStoreModule,
+                    StorageCommonModule,
+                    DataModule,
+                    DomainModule,
+                    SettingsModule,
+                    module { single { store } },
+                )
+            }
+        try {
+            block(app.koin.get(), app.koin.get())
+        } finally {
+            app.close()
+            job.cancelAndJoin()
+        }
+    }
+}

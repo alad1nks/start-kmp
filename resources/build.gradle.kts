@@ -43,6 +43,35 @@ kotlin {
         commonMain.dependencies {
             implementation(libs.compose.components.resources)
             implementation(libs.compose.runtime)
+            implementation(libs.compose.ui)
+        }
+        jvmTest.dependencies {
+            implementation(libs.kotlin.test)
+            implementation(libs.kotlinx.coroutines.core)
         }
     }
+}
+
+// Compose Resources reads the process locale, which cannot be overridden in a browser.
+// Generate addressable variants from the same translations for in-app language changes.
+val localizedResources = layout.buildDirectory.dir("generated/localizedResources")
+val prepareLocalizedResources =
+    tasks.register<Sync>("prepareLocalizedResources") {
+        val source = "src/commonMain/composeResources"
+        from(source)
+        into(localizedResources)
+        filteringCharset = "UTF-8"
+        for ((language, folder) in mapOf("en" to "values", "ru" to "values-ru", "kk" to "values-kk")) {
+            from("$source/$folder/strings.xml") {
+                into("values")
+                rename { "strings_$language.xml" }
+                filter { line -> line.replace("<string name=\"", "<string name=\"${language}_") }
+            }
+        }
+    }
+
+compose.resources {
+    publicResClass = true
+    packageOfResClass = "com.alad1nks.startkmp.resources"
+    customDirectory("commonMain", layout.dir(prepareLocalizedResources.map { it.destinationDir }))
 }

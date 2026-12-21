@@ -71,9 +71,9 @@ class SetupTest(unittest.TestCase):
         self.assertEqual(info["CFBundleLocalizations"], ["en", "ru", "kk"])
         self.assertIn("Dala-App.preferences_pb", next(out.rglob("StorageDataStoreFileName.kt")).read_text())
         self.assertIn("kz.example.dala.language", next(out.rglob("StorageImpl.kt")).read_text())
-        package = "kz.example.dala.shared.generated.resources"
-        self.assertIn(f'import {package}.Res', next(out.rglob("App.kt")).read_text())
-        self.assertIn(f'packageOfResClass = "{package}"', (out / "shared/build.gradle.kts").read_text())
+        package = "kz.example.dala.resources"
+        self.assertIn(f'import {package}.Res', next(out.rglob("SettingsScreen.kt")).read_text())
+        self.assertIn(f'packageOfResClass = "{package}"', (out / "resources/build.gradle.kts").read_text())
 
     def test_platform_subsets(self):
         for size in range(1, 5):
@@ -84,6 +84,9 @@ class SetupTest(unittest.TestCase):
                     settings = (out / "settings.gradle.kts").read_text()
                     scripts = "\n".join(p.read_text() for p in out.rglob("build.gradle.kts"))
                     ci = (out / ".github/workflows/pr-checks.yml").read_text()
+                    self.assertIn('include(":feature:settings")', settings)
+                    self.assertIn("projects.feature.settings", scripts)
+                    self.assertTrue((out / "feature/settings/build.gradle.kts").is_file())
                     self.assertIn("pull_request:", ci)
                     self.assertIn("  lint:", ci)
                     self.assertNotIn("project-init:", ci)
@@ -119,9 +122,27 @@ class SetupTest(unittest.TestCase):
             self.assertEqual(set(re.findall(r'\("(\w+)"\)', language)), set(selected))
             expected = {"values"} | {"values-" + code for code in selected[1:]}
             self.assertEqual({p.name for p in (out / RESOURCES).iterdir()}, expected)
+            picker = next(out.rglob("SettingsScreen.kt")).read_text()
+            labels = (out / RESOURCES / "values/languages.xml").read_text()
+            mapping = (out / "resources/build.gradle.kts").read_text()
+            self.assertIn(f'"{selected[0]}" to "values"', mapping)
+            for code in ("en", "ru", "kk"):
+                self.assertEqual(f"Res.string.language_{code}" in picker, code in selected)
+                self.assertEqual(f'language_{code}' in labels, code in selected)
+                self.assertEqual(f'"{code}" to "values' in mapping, code in selected)
             self.assertIn(f'lang="{selected[0]}"', (out / "webApp/src/webMain/resources/index.html").read_text())
             info = plistlib.loads((out / "iosApp/iosApp/Info.plist").read_bytes())
             self.assertEqual(info["CFBundleLocalizations"], selected)
+
+    def test_desktop_subset_uses_its_own_screenshot_references(self):
+        out = self.work / "desktop-kk"
+        self.setup_project(*OPTIONS, "--platforms", "desktop", "--languages", "kk", "--output", out)
+        suite = next(out.rglob("AppScreenshotTest.kt")).read_text()
+        self.assertIn('systemLanguage = "kk"', suite)
+        self.assertIn('System.getenv("GITHUB_ACTIONS")', suite)
+        self.assertNotIn("Русский", suite)
+        self.assertFalse(list((out / "shared/src/jvmTest").rglob("*.png")))
+        self.assertIn("Generate screenshots", (out / "README.md").read_text())
 
     def test_preview_validation_and_output_protection(self):
         out = self.work / "preview"
