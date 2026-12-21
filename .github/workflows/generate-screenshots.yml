@@ -12,7 +12,7 @@ concurrency:
 
 jobs:
   validate-branch:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - name: Require a feature branch
@@ -27,7 +27,7 @@ jobs:
 
   generate:
     needs: validate-branch
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
       contents: write

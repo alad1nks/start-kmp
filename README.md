@@ -286,7 +286,7 @@ Before adding tests to other modules, configure the required dependencies in the
 
 Roborazzi Desktop checks the shared Compose UI at 360 × 640 in light and dark themes, before
 and after clicking the button. Any pixel difference fails verification. References live in
-`shared/src/jvmTest/screenshots/`. Both workflows use Ubuntu 24.04, Amazon Corretto 21 and Xvfb.
+`shared/src/jvmTest/screenshots/`. Both workflows use `ubuntu-latest`, Amazon Corretto 21 and Xvfb.
 
 Run `./gradlew :shared:jvmTest :shared:ktlintCheck` locally. The screenshot tests compile and
 skip rendering. Only GitHub Actions records or verifies images.
