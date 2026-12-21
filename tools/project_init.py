@@ -88,6 +88,14 @@ def source_patterns(project):
                 "gradle/wrapper/gradle-wrapper.jar", "gradle/wrapper/gradle-wrapper.properties",
                 "settings.gradle.kts", "build.gradle.kts", ".github/workflows/pr-checks.yml",
                 f"{RESOURCES}/values/languages.xml")
+    yield from ("build-logic/settings.gradle.kts", "build-logic/build.gradle.kts")
+    conventions = ["core", "compose", "feature"]
+    if "core/storage/datastore" in project.modules:
+        conventions.append("library")
+    if "web" in project.platforms:
+        conventions.append("js")
+    for convention in conventions:
+        yield f"build-logic/src/main/kotlin/kmp.{convention}.gradle.kts"
     sources = {"androidApp": ["main"], "desktopApp": ["main"], "webApp": ["webMain"],
                "core/storage/js": ["jsMain"]}
     targets = [TARGETS[p] + "Main" for p in project.platforms]
@@ -128,7 +136,11 @@ def gradle(path, text, project):
         nonlocal text
         text = re.sub(r"^( *)" + re.escape(header) + r"\n.*?^\1}\n", "", text, flags=re.M | re.S)
 
+    if project.platforms == ("web",):
+        text = text.replace('    id("kmp.library")\n', "")
     if "android" not in project.platforms:
+        text = text.replace('    id("com.android.kotlin.multiplatform.library")\n', "")
+        text = text.replace("    implementation(libs.android.gradlePlugin)\n", "")
         text = re.sub(r"^.*(?:libs\.plugins\.android|import org\.jetbrains\.kotlin\.gradle\.dsl\.JvmTarget).*\n",
                       "", text, flags=re.M)
         drop_block("android {")
@@ -143,6 +155,7 @@ def gradle(path, text, project):
         drop_block("jvmTest.dependencies {")
         drop_block("roborazzi {")
     if "web" not in project.platforms:
+        text = text.replace('    id("kmp.js")\n', "")
         drop_block("js {")
     for platform, target in TARGETS.items():
         if platform not in project.platforms:
@@ -153,6 +166,7 @@ def gradle(path, text, project):
         mapping = ", ".join(folders)
         text = re.sub(r'for \(\(language, folder\) in mapOf\(.*?\)\)',
                       f"for ((language, folder) in mapOf({mapping}))", text)
+    text = re.sub(r"^kotlin \{\s*\}\n", "", text, flags=re.M)
     return re.sub(r"\n{3,}", "\n\n", text.strip()).replace("{\n\n", "{\n").replace("\n\n}", "\n}") + "\n"
 
 

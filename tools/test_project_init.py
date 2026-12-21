@@ -75,6 +75,50 @@ class SetupTest(unittest.TestCase):
         self.assertIn(f'import {package}.Res', next(out.rglob("SettingsScreen.kt")).read_text())
         self.assertIn(f'packageOfResClass = "{package}"', (out / "resources/build.gradle.kts").read_text())
 
+    def check_conventions(self, out, platforms, settings, scripts):
+        logic = out / "build-logic"
+        self.assertIn('includeBuild("build-logic")', settings)
+        self.assertIn("../gradle/libs.versions.toml", (logic / "settings.gradle.kts").read_text())
+        conventions = {p.name.removesuffix(".gradle.kts"): p.read_text()
+                       for p in (logic / "src/main/kotlin").glob("*.gradle.kts")}
+        web = "web" in platforms
+        non_web = platforms != ("web",)
+        android = "android" in platforms
+        self.assertEqual("kmp.library" in conventions, non_web)
+        self.assertEqual("kmp.js" in conventions, web)
+        for plugin in re.findall(r'id\("(kmp\.\w+)"\)', scripts + "".join(conventions.values())):
+            self.assertIn(plugin, conventions)
+        self.assertEqual('id("kmp.library")' in conventions["kmp.core"], non_web)
+        self.assertEqual('id("kmp.js")' in conventions["kmp.core"], web)
+        self.assertNotIn("compose", conventions["kmp.core"])
+        feature = conventions["kmp.feature"]
+        self.assertIn('id("kmp.compose")', feature)
+        self.assertEqual('id("kmp.library")' in feature, non_web)
+        self.assertEqual("js {" in feature, web)
+        self.assertNotIn("binaries.executable()", feature)
+        self.assertEqual("binaries.executable()" in conventions.get("kmp.js", ""), web)
+        library = conventions.get("kmp.library", "")
+        for token, platform in (("android {", "android"), ("iosArm64()", "ios"),
+                                ("iosSimulatorArm64()", "ios"), ("jvm()", "desktop")):
+            self.assertEqual(token in library, platform in platforms)
+        self.assertNotIn("js {", library)
+        self.assertEqual("libs.android.gradlePlugin" in scripts, android)
+        self.assertEqual("com.android.kotlin.multiplatform.library" in library, android)
+        catalog = (out / "gradle/libs.versions.toml").read_text()
+        self.assertEqual("android-gradlePlugin" in catalog, android)
+
+        modules = {f"core/{name}": ["core"] for name in ("data", "domain", "model", "storage/common")}
+        modules["core/designsystem"] = ["core", "compose"]
+        modules["feature/settings"] = ["feature"]
+        if non_web:
+            modules["core/storage/datastore"] = ["library"]
+        if web:
+            modules["core/storage/js"] = ["js"]
+        for module, plugins in modules.items():
+            script = (out / module / "build.gradle.kts").read_text()
+            self.assertCountEqual(re.findall(r'id\("kmp\.(\w+)"\)', script), plugins, module)
+            self.assertEqual("namespace =" in script, android and module != "core/storage/js", module)
+
     def test_platform_subsets(self):
         for size in range(1, 5):
             for platforms in itertools.combinations(PLATFORMS, size):
@@ -83,6 +127,7 @@ class SetupTest(unittest.TestCase):
                     self.setup_project(*OPTIONS, "--platforms", ",".join(platforms), "--output", out)
                     settings = (out / "settings.gradle.kts").read_text()
                     scripts = "\n".join(p.read_text() for p in out.rglob("build.gradle.kts"))
+                    self.check_conventions(out, platforms, settings, scripts)
                     ci = (out / ".github/workflows/pr-checks.yml").read_text()
                     self.assertIn('include(":feature:settings")', settings)
                     self.assertIn("projects.feature.settings", scripts)

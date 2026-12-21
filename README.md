@@ -265,6 +265,49 @@ For Desktop, choose a persistent user data directory before releasing the applic
 the temporary directory may be cleared, and template copies that keep the same file name share the same path.
 On Web, applications on the same origin share these keys; add an application-specific prefix if needed.
 
+### Adding a core or feature module
+
+The [build-logic](build-logic/src/main/kotlin) included build shares the root version catalog.
+Its convention plugins configure the targets selected during setup. Module scripts own their Android
+namespaces, project dependencies and test dependencies.
+
+| Plugin | When to use it |
+| --- | --- |
+| `kmp.core` | A core library for all selected platforms, with a browser executable when Web is enabled |
+| `kmp.compose` | Add to a UI core module such as `core/designsystem` for the Compose plugins, resources, foundation, Material 3, runtime and UI |
+| `kmp.feature` | A screen module with Compose and all selected targets, including browser JS without an executable |
+| `kmp.library` | Only Android, iOS and JVM targets, as in `core/storage/datastore` |
+| `kmp.js` | Only browser JS with an executable, as in `core/storage/js` |
+
+For example, add `include(":core:profile")` to `settings.gradle.kts`, create
+`core/profile/src/commonMain/kotlin` and add `core/profile/build.gradle.kts` with
+
+```kotlin
+plugins {
+    id("kmp.core")
+}
+
+kotlin {
+    android {
+        namespace = "com.alad1nks.startkmp.core.profile"
+    }
+
+    sourceSets {
+        commonMain.dependencies {
+            implementation(projects.core.model)
+        }
+    }
+}
+```
+
+For a screen, include `:feature:profile`, use the same layout under `feature/profile`,
+apply `kmp.feature` and use the namespace suffix `.feature.profile`. Add
+`implementation(projects.core.profile)` to its common dependencies and
+`implementation(projects.feature.profile)` to `shared` in `commonMain.dependencies`.
+Use your own base package after setup. Omit the `android` block when Android is disabled.
+If extending the generator itself, also update `Project.modules` and any platform-specific
+source sets in `source_patterns` in [tools/project_init.py](tools/project_init.py).
+
 ### Extending the template
 
 - Place screens and ViewModels in feature modules and connect them from `shared`. Keep common UI in `core/designsystem`.

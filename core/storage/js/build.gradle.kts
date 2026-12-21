@@ -1,13 +1,8 @@
 plugins {
-    alias(libs.plugins.kotlinMultiplatform)
+    id("kmp.js")
 }
 
 kotlin {
-    js {
-        browser()
-        binaries.executable()
-    }
-
     sourceSets {
         jsMain.dependencies {
             implementation(libs.koin.core)
