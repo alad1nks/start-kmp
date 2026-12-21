@@ -32,7 +32,7 @@ class Project:
     @property
     def modules(self):
         modules = ["shared", "feature/settings", "resources", "core/data", "core/designsystem", "core/domain",
-                   "core/model", "core/storage/common"]
+                   "core/logger", "core/model", "core/storage/common"]
         if "web" in self.platforms:
             modules.append("core/storage/js")
         if any(p != "web" for p in self.platforms):
@@ -92,6 +92,7 @@ def source_patterns(project):
                "core/storage/js": ["jsMain"]}
     targets = [TARGETS[p] + "Main" for p in project.platforms]
     sources["shared"] = ["commonMain", *targets]
+    sources["core/logger"] = ["commonMain", "commonTest", *targets]
     sources["core/storage/datastore"] = ["commonMain", *(t for t in targets if t != "jsMain")]
     if "desktop" in project.platforms:
         sources["shared"].append("jvmTest")
@@ -266,7 +267,7 @@ def readme(project):
         "android": "Android — run `./gradlew :androidApp:assembleDebug` with Android SDK 37.1.",
         "ios": "iOS — set TEAM_ID in iosApp/Configuration/Config.xcconfig and open iosApp/iosApp.xcodeproj.",
         "desktop": "Desktop — run `./gradlew :desktopApp:run`. Run "
-                   "`./gradlew :feature:settings:jvmTest :resources:jvmTest :shared:jvmTest` locally. "
+                   "`./gradlew :core:logger:jvmTest :feature:settings:jvmTest :resources:jvmTest :shared:jvmTest` locally. "
                    "Render screenshots only in GitHub Actions (see AGENTS.md).",
         "web": "Web — run `./gradlew :webApp:jsBrowserDevelopmentRun`. "
                "For public PR previews, create a dedicated Netlify site and restrict the GitHub environment "
@@ -281,7 +282,10 @@ def readme(project):
     return (f"# {project.name}\n\nBase package `{project.package}`. "
             f"Enabled languages are {', '.join(project.languages)}. The default values directory uses {project.languages[0]}.\n\n"
             "Use JDK 21 and run `./gradlew ktlintCheck` from the project root. "
-            "Dependabot checks Gradle and Actions weekly.\n\n" +
+            "Dependabot checks Gradle and Actions weekly.\n\n"
+            "Koin provides a silent `Logger` from `:core:logger`. In `CommonModules.kt`, pass "
+            "`isDebug = true` only for local debug builds. Release logging requires an explicit "
+            "`releaseMinLevel`. Keep sensitive data out of messages and exceptions.\n\n" +
             "".join("- " + instructions[p] + "\n" for p in project.platforms))
 
 

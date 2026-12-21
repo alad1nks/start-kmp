@@ -71,7 +71,7 @@ jobs:
         with:
           java-version: '21'
           distribution: 'corretto'
-      - run: ./gradlew :feature:settings:jvmTest :resources:jvmTest
+      - run: ./gradlew :core:logger:jvmTest :feature:settings:jvmTest :resources:jvmTest
 
   build-android:
     runs-on: ubuntu-latest
