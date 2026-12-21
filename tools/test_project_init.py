@@ -115,7 +115,10 @@ class SetupTest(unittest.TestCase):
                                             ("debug-apk-pr-", "android"), (":androidApp:assembleDebug", "android"),
                                             (":webApp:jsBrowserDistribution", "web"), ("web-pr-", "web")):
                         self.assertEqual(token in ci, platform in platforms)
-                    for test in ("AppResourceTest.kt", "SettingsViewModelTest.kt"):
+                    self.assertEqual(bool(list(out.rglob("AppPreferencesTest.kt"))), "web" in platforms)
+                    self.assertEqual(":core:storage:js:jsBrowserTest" in ci, "web" in platforms)
+                    self.assertEqual(":core:storage:datastore:jvmTest" in ci, "desktop" in platforms)
+                    for test in ("AppResourceTest.kt", "SettingsViewModelTest.kt", "DesktopSettingsTest.kt"):
                         self.assertEqual(bool(list(out.rglob(test))), "desktop" in platforms)
                     self.assertTrue((out / ".github/dependabot.yml").is_file())
                     self.assertEqual((out / ".github/ci").exists(), "web" in platforms)

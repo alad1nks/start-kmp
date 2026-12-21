@@ -10,4 +10,5 @@
     <string name="about">About</string>
     <string name="version">Version</string>
     <string name="platform">Platform</string>
+    <string name="settings_save_failed">Could not save your selection. Please try again.</string>
 </resources>

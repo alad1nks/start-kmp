@@ -4,6 +4,7 @@ import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import com.alad1nks.startkmp.core.data.di.DataModule
 import com.alad1nks.startkmp.core.domain.di.DomainModule
 import com.alad1nks.startkmp.core.model.Language
+import com.alad1nks.startkmp.core.model.ThemeMode
 import com.alad1nks.startkmp.core.storage.common.AppPreferences
 import com.alad1nks.startkmp.core.storage.common.di.StorageCommonModule
 import com.alad1nks.startkmp.core.storage.datastore.di.StorageDataStoreModule
@@ -28,21 +29,21 @@ class SettingsViewModelTest {
         withPreferences { file ->
             session(file) { model, _ ->
                 assertEquals(SettingsState(), model.state.first())
-                model.selectTheme(false)
+                model.selectTheme(ThemeMode.LIGHT)
                 model.selectLanguage(Language.RUSSIAN)
-                model.await(SettingsState(false, Language.RUSSIAN))
+                model.await(SettingsState(ThemeMode.LIGHT, Language.RUSSIAN))
             }
             session(file) { model, _ ->
-                assertEquals(SettingsState(false, Language.RUSSIAN), model.state.first())
-                model.selectTheme(true)
+                assertEquals(SettingsState(ThemeMode.LIGHT, Language.RUSSIAN), model.state.first())
+                model.selectTheme(ThemeMode.DARK)
                 model.selectLanguage(Language.KAZAKH)
-                model.await(SettingsState(true, Language.KAZAKH))
+                model.await(SettingsState(ThemeMode.DARK, Language.KAZAKH))
             }
             session(file) { model, preferences ->
-                assertEquals(SettingsState(true, Language.KAZAKH), model.state.first())
+                assertEquals(SettingsState(ThemeMode.DARK, Language.KAZAKH), model.state.first())
                 model.selectLanguage(Language.ENGLISH)
-                model.await(SettingsState(true, Language.ENGLISH))
-                model.selectTheme(null)
+                model.await(SettingsState(ThemeMode.DARK, Language.ENGLISH))
+                model.selectTheme(ThemeMode.SYSTEM)
                 model.selectLanguage(Language.SYSTEM)
                 model.await(SettingsState())
                 assertNull(preferences.getBoolean("dark_theme").first())
@@ -59,10 +60,28 @@ class SettingsViewModelTest {
             session(file) { model, preferences ->
                 preferences.setBoolean("dark_theme", false)
                 preferences.setString("language", "ru")
-                assertEquals(SettingsState(false, Language.RUSSIAN), model.state.first())
+                assertEquals(SettingsState(ThemeMode.LIGHT, Language.RUSSIAN), model.state.first())
                 preferences.setBoolean("dark_theme", true)
                 preferences.setString("language", "unknown")
-                assertEquals(SettingsState(true, Language.SYSTEM), model.state.first())
+                assertEquals(SettingsState(ThemeMode.DARK, Language.SYSTEM), model.state.first())
+            }
+        }
+
+    @Test
+    fun failedWriteLeavesSelectionUnchangedAndCanBeRetried() =
+        withPreferences { file ->
+            session(file) { model, _ ->
+                assertEquals(SettingsState(), model.state.first())
+                // A directory in place of the file prevents DataStore from committing its temporary file.
+                check(file.mkdir())
+                model.selectTheme(ThemeMode.DARK)
+                model.await(SettingsState(saveFailed = true))
+                check(file.delete())
+                model.selectTheme(ThemeMode.DARK)
+                model.await(SettingsState(ThemeMode.DARK))
+            }
+            session(file) { model, _ ->
+                assertEquals(SettingsState(ThemeMode.DARK), model.state.first())
             }
         }
 

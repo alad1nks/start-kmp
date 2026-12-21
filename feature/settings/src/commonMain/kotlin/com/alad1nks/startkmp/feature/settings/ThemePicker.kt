@@ -28,6 +28,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.alad1nks.startkmp.core.model.ThemeMode
 import com.alad1nks.startkmp.feature.designsystem.theme.onPrimaryContainerLight
 import com.alad1nks.startkmp.feature.designsystem.theme.primaryContainerLight
 import com.alad1nks.startkmp.feature.designsystem.theme.primaryDark
@@ -43,22 +44,26 @@ import com.alad1nks.startkmp.resources.theme_light
 import com.alad1nks.startkmp.resources.theme_system
 
 @Composable
-internal fun ThemePicker(current: Boolean?, onSelect: (Boolean?) -> Unit) {
+internal fun ThemePicker(current: ThemeMode, onSelect: (ThemeMode) -> Unit) {
     val choices =
-        listOf(null to Res.string.theme_system, false to Res.string.theme_light, true to Res.string.theme_dark)
+        listOf(
+            ThemeMode.SYSTEM to Res.string.theme_system,
+            ThemeMode.LIGHT to Res.string.theme_light,
+            ThemeMode.DARK to Res.string.theme_dark,
+        )
     BoxWithConstraints(Modifier.fillMaxWidth().padding(12.dp).selectableGroup()) {
         val spacing = Arrangement.spacedBy(8.dp)
         if (maxWidth >= 296.dp * LocalDensity.current.fontScale) {
             Row(horizontalArrangement = spacing) {
-                for ((dark, label) in choices) {
-                    ThemeOption(dark, appString(label), dark == current, Modifier.weight(1f)) { onSelect(dark) }
+                for ((mode, label) in choices) {
+                    ThemeOption(mode, appString(label), mode == current, Modifier.weight(1f)) { onSelect(mode) }
                 }
             }
         } else {
             Column(verticalArrangement = spacing) {
-                for ((dark, label) in choices) {
-                    ThemeOption(dark, appString(label), dark == current, Modifier.fillMaxWidth(), compact = true) {
-                        onSelect(dark)
+                for ((mode, label) in choices) {
+                    ThemeOption(mode, appString(label), mode == current, Modifier.fillMaxWidth(), compact = true) {
+                        onSelect(mode)
                     }
                 }
             }
@@ -68,7 +73,7 @@ internal fun ThemePicker(current: Boolean?, onSelect: (Boolean?) -> Unit) {
 
 @Composable
 private fun ThemeOption(
-    dark: Boolean?,
+    mode: ThemeMode,
     label: String,
     selected: Boolean,
     modifier: Modifier,
@@ -92,7 +97,7 @@ private fun ThemeOption(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Landscape(dark, Modifier.width(56.dp))
+            Landscape(mode, Modifier.width(56.dp))
             Text(label, color = color)
         }
     } else {
@@ -101,20 +106,20 @@ private fun ThemeOption(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Landscape(dark, Modifier.fillMaxWidth())
+            Landscape(mode, Modifier.fillMaxWidth())
             Text(label, color = color, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center)
         }
     }
 }
 
 @Composable
-private fun Landscape(dark: Boolean?, modifier: Modifier) {
+private fun Landscape(mode: ThemeMode, modifier: Modifier) {
     Canvas(modifier.height(40.dp).clip(MaterialTheme.shapes.medium)) {
-        if (dark == null) {
+        if (mode == ThemeMode.SYSTEM) {
             clipRect(right = center.x) { drawLandscape(false) }
             clipRect(left = center.x) { drawLandscape(true) }
         } else {
-            drawLandscape(dark)
+            drawLandscape(mode == ThemeMode.DARK)
         }
     }
 }

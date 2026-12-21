@@ -6,23 +6,23 @@ internal class StorageImpl(
     private val appPreferences: AppPreferences,
 ) : Storage {
     override fun getDarkTheme(): Flow<Boolean?> {
-        return appPreferences.getBoolean(DARK_THEME)
+        return appPreferences.getBoolean(SettingsKeys.DARK_THEME)
     }
 
     override fun getLanguageCode(): Flow<String?> {
-        return appPreferences.getString(LANGUAGE)
+        return appPreferences.getString(SettingsKeys.LANGUAGE)
     }
 
     override suspend fun setDarkTheme(value: Boolean?) {
-        appPreferences.setBoolean(DARK_THEME, value)
+        appPreferences.setBoolean(SettingsKeys.DARK_THEME, value)
     }
 
     override suspend fun setLanguageCode(value: String) {
-        appPreferences.setString(LANGUAGE, value)
+        appPreferences.setString(SettingsKeys.LANGUAGE, value)
     }
+}
 
-    private companion object {
-        const val DARK_THEME = "dark_theme"
-        const val LANGUAGE = "language"
-    }
+object SettingsKeys {
+    const val DARK_THEME = "dark_theme"
+    const val LANGUAGE = "language"
 }

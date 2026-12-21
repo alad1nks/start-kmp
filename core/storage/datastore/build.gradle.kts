@@ -33,6 +33,12 @@ kotlin {
     jvm()
 
     sourceSets {
+        jvmMain.dependencies {
+            implementation(projects.core.model)
+        }
+        jvmTest.dependencies {
+            implementation(libs.kotlin.test)
+        }
         commonMain.dependencies {
             implementation(libs.datastore)
             implementation(libs.datastore.preferences)

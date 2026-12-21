@@ -89,12 +89,13 @@ def source_patterns(project):
                 "settings.gradle.kts", "build.gradle.kts", ".github/workflows/pr-checks.yml",
                 ".github/dependabot.yml", f"{RESOURCES}/values/languages.xml")
     sources = {"androidApp": ["main"], "desktopApp": ["main"], "webApp": ["webMain"],
-               "core/storage/js": ["jsMain"]}
+               "core/storage/js": ["jsMain", "jsTest"]}
     targets = [TARGETS[p] + "Main" for p in project.platforms]
     sources["shared"] = ["commonMain", *targets]
     sources["core/storage/datastore"] = ["commonMain", *(t for t in targets if t != "jsMain")]
     if "desktop" in project.platforms:
         sources["shared"].append("jvmTest")
+        sources["core/storage/datastore"].append("jvmTest")
         for module in ("feature/settings", "resources"):
             sources[module] = ["commonMain", "jvmTest"]
         yield from ("AGENTS.md", ".github/workflows/generate-screenshots.yml")
@@ -266,7 +267,7 @@ def readme(project):
         "android": "Android — run `./gradlew :androidApp:assembleDebug` with Android SDK 37.1.",
         "ios": "iOS — set TEAM_ID in iosApp/Configuration/Config.xcconfig and open iosApp/iosApp.xcodeproj.",
         "desktop": "Desktop — run `./gradlew :desktopApp:run`. Run "
-                   "`./gradlew :feature:settings:jvmTest :resources:jvmTest :shared:jvmTest` locally. "
+                   "`./gradlew :feature:settings:jvmTest :resources:jvmTest :core:storage:datastore:jvmTest :shared:jvmTest` locally. "
                    "Render screenshots only in GitHub Actions (see AGENTS.md).",
         "web": "Web — run `./gradlew :webApp:jsBrowserDevelopmentRun`. "
                "For public PR previews, create a dedicated Netlify site and restrict the GitHub environment "
