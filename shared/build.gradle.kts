@@ -5,6 +5,7 @@ plugins {
     alias(libs.plugins.androidMultiplatformLibrary)
     alias(libs.plugins.composeMultiplatform)
     alias(libs.plugins.composeCompiler)
+    alias(libs.plugins.roborazzi)
 }
 
 kotlin {
@@ -88,6 +89,7 @@ kotlin {
         jvmTest.dependencies {
             implementation(libs.compose.uiTest)
             implementation(libs.kotlinx.coroutines.swing)
+            implementation(libs.roborazzi.compose.desktop)
         }
     }
 }
@@ -96,10 +98,6 @@ dependencies {
     androidRuntimeClasspath(libs.compose.uiTooling)
 }
 
-tasks.named<Test>("jvmTest") {
-    if (providers.environmentVariable("GITHUB_ACTIONS").orNull == "true") {
-        inputs.files(fileTree("src/jvmTest/screenshots"))
-        outputs.dir(layout.buildDirectory.dir("screenshots"))
-        systemProperty("java.awt.headless", "true")
-    }
+roborazzi {
+    outputDir.set(layout.projectDirectory.dir("src/jvmTest/screenshots"))
 }

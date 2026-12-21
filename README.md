@@ -284,15 +284,34 @@ Before adding tests to other modules, configure the required dependencies in the
 
 ### Screenshot tests
 
-GitHub Actions is the only place to generate screenshots. Local `:shared:jvmTest` runs compile the
-screenshot tests and skip rendering. The PR job runs the shared Compose UI on the JVM at 360 × 640
-in light and dark themes, before and after clicking the button. It compares every pixel against
-the PNGs in `shared/src/jvmTest/screenshots/`.
+Roborazzi Desktop checks the shared Compose UI at 360 × 640 in light and dark themes, before
+and after clicking the button. Any pixel difference fails verification. References live in
+`shared/src/jvmTest/screenshots/`. Both workflows use Ubuntu 24.04, Amazon Corretto 21 and Xvfb.
 
-Missing or changed images fail the check. To update baselines for an intentional UI change,
-download the **screenshots** artifact from the PR checks run, review the images, and copy the
-accepted PNGs unchanged into `shared/src/jvmTest/screenshots/`. Commit them to the PR branch.
-The next run verifies the new baselines. See [AGENTS.md](AGENTS.md) for agent instructions.
+Run `./gradlew :shared:jvmTest :shared:ktlintCheck` locally. The screenshot tests compile and
+skip rendering. Only GitHub Actions records or verifies images.
+
+On each PR the read-only `screenshots` job runs `:shared:verifyRoborazziJvm`. Missing, changed
+or unused references fail the check. Open the **screenshots** artifact for the Roborazzi HTML
+report, comparison images and JVM test results. Reports are retained for 14 days.
+
+#### Updating references
+
+1. Push the intended UI changes to a feature branch in this repository.
+2. Before opening the PR, run [Generate screenshots](.github/workflows/generate-screenshots.yml)
+   for that branch in Actions or with `gh workflow run generate-screenshots.yml --ref <branch>`.
+   The workflow rejects `main`, `master` and tags.
+3. Wait for the run to succeed. It records the full suite, removes obsolete references and
+   verifies the new images. The bot pushes a PNG-only commit to the selected branch if anything
+   changed. It never force-pushes. If the branch advanced, sync it and rerun generation.
+4. Run `git pull --ff-only origin <branch>` and review every changed or deleted reference.
+   Investigate unexpected changes and rerun after fixing them. Open the PR once the images
+   match the intended UI. The **generated-screenshot-reports** artifact includes the references.
+
+**First run after merge.** GitHub enables manual dispatch once the workflow is on the default
+branch. Create a fresh feature branch from the merged `main`, push it and follow steps 2–4.
+If the bot updates the existing references, submit the reviewed commit in a follow-up PR.
+If nothing changes, no follow-up PR is needed. See [AGENTS.md](AGENTS.md) for agent instructions.
 
 ## GitHub Actions
 
@@ -307,6 +326,7 @@ The JS check runs `:webApp:jsBrowserProductionWebpack` without preparing externa
 | Workflow | Trigger | Configured behavior |
 | --- | --- | --- |
 | [pr-checks.yml](.github/workflows/pr-checks.yml) | PR targeting `main` or `master` | Android, iOS framework, JS, and JVM builds, screenshot tests and ktlint |
+| [generate-screenshots.yml](.github/workflows/generate-screenshots.yml) | Manual run on a feature branch | Record, verify and commit screenshot references |
 | [build-and-deploy.yml](.github/workflows/build-and-deploy.yml) | Manual run on any branch | Publish the signed APK to `startkmp/<branch>/startkmp.apk` in `alad1nks/alad1nks.github.io` |
 | [create-release-mobile.yml](.github/workflows/create-release-mobile.yml) | Manual run on `main` | Create the next version branch and start Release mobile |
 | [release-mobile.yml](.github/workflows/release-mobile.yml) | Dispatch on `release-mobile/X.Y` | Publish signed APK and AAB files and upload the iOS app to TestFlight |

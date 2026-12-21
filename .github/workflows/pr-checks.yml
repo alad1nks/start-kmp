@@ -6,7 +6,8 @@ on:
 
 jobs:
   screenshots:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
     permissions:
       contents: read
     steps:
@@ -17,15 +18,31 @@ jobs:
           distribution: 'corretto'
 
       - name: Verify shared UI screenshots
-        run: ./gradlew :shared:jvmTest --tests '*ScreenshotTest'
+        run: |
+          xvfb-run --auto-servernum ./gradlew :shared:verifyRoborazziJvm -Proborazzi.cleanupOldScreenshots=true
+          jq -e '.summary.unchanged > 0' shared/build/test-results/roborazzi/jvm/results-summary.json
 
-      - name: Upload rendered screenshots
+      - name: Reject obsolete screenshot references
+        run: |
+          if ! git diff --exit-code --name-status -- shared/src/jvmTest/screenshots/; then
+            echo "::error::Unused screenshot references. Run Generate screenshots on the feature branch."
+            exit 1
+          fi
+
+      - name: Upload screenshot reports
         if: always()
         uses: actions/upload-artifact@v7.0.1
         with:
           name: screenshots
-          path: shared/build/screenshots/*.png
+          path: |
+            shared/src/jvmTest/screenshots/
+            shared/build/reports/roborazzi/
+            shared/build/outputs/roborazzi/
+            shared/build/reports/tests/jvmTest/
+            shared/build/test-results/jvmTest/
+            shared/build/test-results/roborazzi/
           if-no-files-found: error
+          retention-days: 14
 
   build-android:
     runs-on: ubuntu-latest
