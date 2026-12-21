@@ -4,22 +4,29 @@ on:
   pull_request:
     branches: [ main, master ]
 
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-checks-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
 jobs:
   project-init:
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
     steps:
       - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
       - run: python3 -m unittest discover -s tools
 
   screenshots:
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    permissions:
-      contents: read
     steps:
       - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/setup-java@v6.0.1
         with:
           java-version: '21'
@@ -50,94 +57,108 @@ jobs:
             shared/build/test-results/jvmTest/
             shared/build/test-results/roborazzi/
           if-no-files-found: error
+          overwrite: true
           retention-days: 14
+
+  unit-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6.0.1
+        with:
+          java-version: '21'
+          distribution: 'corretto'
+      - run: ./gradlew :feature:settings:jvmTest :resources:jvmTest
 
   build-android:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v7.0.1
-
-      - name: Set up JDK
-        uses: actions/setup-java@v6.0.1
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6.0.1
         with:
           java-version: '21'
           distribution: 'corretto'
-
-      - name: Make gradlew executable
-        run: chmod +x ./gradlew
-
-      - name: Build Android
-        run: ./gradlew assembleDebug
+      - run: ./gradlew :androidApp:assembleDebug
+      - uses: actions/upload-artifact@v7.0.1
+        with:
+          name: debug-apk-pr-${{ github.event.pull_request.number }}
+          path: androidApp/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 14
 
   build-ios:
     runs-on: macos-latest
+    timeout-minutes: 45
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v7.0.1
-
-      - name: Set up JDK
-        uses: actions/setup-java@v6.0.1
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6.0.1
         with:
           java-version: '21'
           distribution: 'corretto'
-
-      - name: Make gradlew executable
-        run: chmod +x ./gradlew
-
-      - name: Build iOS
-        run: ./gradlew linkReleaseFrameworkIosArm64
+      - run: |
+          xcodebuild -project iosApp/iosApp.xcodeproj -scheme iosApp -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/ios-simulator" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
 
   build-js:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v7.0.1
-
-      - name: Set up JDK
-        uses: actions/setup-java@v6.0.1
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6.0.1
         with:
           java-version: '21'
           distribution: 'corretto'
-
-      - name: Make gradlew executable
-        run: chmod +x ./gradlew
-
-      - name: Build js
-        run: ./gradlew :webApp:jsBrowserProductionWebpack
+      - run: |
+          ./gradlew :webApp:jsBrowserDistribution
+          cd webApp/build/dist/js/productionExecutable
+          test -s index.html
+          test -s webApp.js
+          test -s styles.css
+      - uses: actions/upload-artifact@v7.0.1
+        with:
+          name: web-pr-${{ github.event.pull_request.number }}
+          path: |
+            webApp/build/dist/js/productionExecutable/
+            !webApp/build/dist/js/productionExecutable/**/*.map
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 14
 
   build-jvm:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v7.0.1
-
-      - name: Set up JDK
-        uses: actions/setup-java@v6.0.1
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6.0.1
         with:
           java-version: '21'
           distribution: 'corretto'
-
-      - name: Make gradlew executable
-        run: chmod +x ./gradlew
-
-      - name: Build jvm
-        run: ./gradlew jvmJar
+      - run: ./gradlew :desktopApp:jar
 
   lint:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v7.0.1
-
-      - name: Set up JDK
-        uses: actions/setup-java@v6.0.1
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6.0.1
         with:
           java-version: '21'
           distribution: 'corretto'
-
-      - name: Make gradlew executable
-        run: chmod +x ./gradlew
-
-      - name: Run ktlint
-        run: ./gradlew ktlintCheck
+      - run: ./gradlew ktlintCheck
