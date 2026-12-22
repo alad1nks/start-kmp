@@ -215,3 +215,34 @@ jobs:
           java-version: '21'
           distribution: 'corretto'
       - run: ./gradlew ktlintCheck
+
+  pr-ready:
+    if: always()
+    needs: [changes, project-init, screenshots, unit-tests, test-js, build-android, build-ios, build-js, build-jvm, lint]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Require success or an explicitly allowed skip
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        shell: python
+        run: |
+          import json
+          import os
+
+          checks = json.loads(os.environ["NEEDS"])
+          for job, check in checks.items():
+              print(f"{job}: {check['result']}")
+          if checks.get("changes", {}).get("result") != "success":
+              raise SystemExit("Check selection did not succeed")
+          skip = json.loads(checks["changes"]["outputs"]["skip"])
+          conditional = {"screenshots", "unit-tests", "test-js", "build-android",
+                         "build-ios", "build-js", "build-jvm", "lint"}
+          if not isinstance(skip, list) or not set(skip) <= conditional & checks.keys():
+              raise SystemExit("Invalid list of allowed skips")
+          for job, check in checks.items():
+              if check["result"] == "skipped" and job in skip:
+                  continue
+              if check["result"] != "success":
+                  raise SystemExit(f"Unexpected result for {job}")

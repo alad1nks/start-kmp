@@ -468,11 +468,6 @@ from the base commit and compares the unique merge base with the PR head using l
 history. Renames count as a deletion and an addition. Missing rules, unavailable history,
 multiple merge bases and an empty diff all select the full suite.
 
-**Contract for `pr-ready`.** Require `changes` and `project-init` (when present) to succeed.
-`needs.changes.outputs.skip` is a JSON array of job IDs. Accept `skipped` only for a
-conditional job listed there. An empty array grants no skips. Reject missing or malformed
-output, unexpected skips, failures and cancellations. New jobs require success by default.
-
 ### PR jobs and artifacts
 
 | Job | What it verifies or uploads |
@@ -487,11 +482,58 @@ output, unexpected skips, failures and cancellations. New jobs require success b
 | `test-js` | `:core:storage:js:jsBrowserTest` in headless Chrome |
 | `build-js` | `:webApp:jsBrowserDistribution` and the `web-pr-<number>` static site without source maps |
 | `lint` | `ktlintCheck` across the project |
+| `pr-ready` | Requires success for every job except explicitly allowed skips |
+
+`changes` and `project-init` (when present) must succeed. The final `pr-ready` job accepts
+`skipped` only for conditional jobs listed in the JSON array `needs.changes.outputs.skip`.
+An empty array grants no skips. Missing or malformed output, unexpected skips, failures
+and cancellations fail the check. New jobs require success by default.
+
+The final job uses `always()` so a failure, cancellation or skip in a dependency cannot
+silently skip the verdict. Its log lists each job and result. Keep every other job in
+its direct `needs` list. The generator rebuilds that list for the selected platforms,
+omitting `project-init`. Run `python3 -m unittest discover -s tools` to test the verdict,
+dependency lists for all 15 platform combinations and the disabled ruleset.
 
 Download artifacts from the Actions run while signed in. Retention is 14 days.
 Treat APKs and web bundles as code from the PR. [Dependabot](.github/dependabot.yml)
 checks Gradle and GitHub Actions weekly. Generated projects include Dependabot, selected
 platform checks, the manual screenshot workflow with Desktop and PR results with Web.
+
+### Enabling protection for main
+
+[main.json](.github/rulesets/main.json) is a **disabled** GitHub.com branch ruleset.
+Once active, it requires a PR with zero mandatory approvals and the `pr-ready` check
+from GitHub Actions (app ID `15368`). It blocks force pushes to `main`, grants no bypass
+and does not require updating the branch after every change to `main`. Other rules still apply.
+
+1. Merge the workflow into `main` first. Confirm **PR checks** reports a successful
+   `pr-ready` on a fresh PR targeting `main`. The workflow runs on PRs, not pushes to `main`.
+2. As a repository admin, check **Settings → Rules → Rulesets** for an existing rule.
+   To create the disabled ruleset once, run the following from the updated repository.
+   Review the returned target, conditions, enforcement and rules against the file.
+
+   ```sh
+   gh api --method POST 'repos/{owner}/{repo}/rulesets' --input .github/rulesets/main.json
+   ```
+
+3. Before activation, list all open PRs targeting `main`, including drafts. For each
+   number, check the latest revision with `gh pr checks NUMBER --json workflow,name,state`.
+
+   ```sh
+   gh api --paginate 'repos/{owner}/{repo}/pulls?state=open&base=main' --jq '.[].number'
+   ```
+
+   Keep enforcement disabled until every open PR shows `pr-ready` from **PR checks**
+   with state `SUCCESS` or has closed. For older PRs, wait for a new push incorporating
+   the workflow or let them merge under the existing rules. Recheck before enabling.
+4. In **Settings → Rules → Rulesets → main PR checks**, set enforcement to **Active**
+   and save. Verify the effective rules with `gh api 'repos/{owner}/{repo}/rules/branches/main'`
+   and confirm the next PR shows `pr-ready` as required. If a valid PR is unexpectedly
+   blocked, switch this ruleset back to **Disabled** while investigating.
+
+See the [GitHub rules API](https://docs.github.com/en/rest/repos/rules) for the payload
+and effective branch rules.
 
 ### PR links and web previews
 

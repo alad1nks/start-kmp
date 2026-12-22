@@ -184,9 +184,16 @@ def checks(text, project):
         jobs.add("test-js")
     header, body = text.split("jobs:\n", 1)
     blocks = re.split(r"(?=^  [\w-]+:\n)", body, flags=re.M)
-    selected = "".join(block for block in blocks if block.partition(":")[0].strip() in jobs)
-    selected = selected.replace(" ".join(TARGETS), " ".join(project.platforms))
-    return header + "jobs:\n" + selected.rstrip() + "\n"
+    by_id = {block.partition(":")[0].strip(): block for block in blocks if block}
+    selected = [name for name in by_id if name in jobs]
+    if jobs.difference(selected) or "pr-ready" not in by_id:
+        raise ValueError("Missing PR check in template")
+    by_id["changes"] = by_id["changes"].replace(" ".join(TARGETS), " ".join(project.platforms))
+    ready, count = re.subn(r"^    needs: \[.*\]$", f"    needs: [{', '.join(selected)}]",
+                           by_id["pr-ready"], flags=re.M)
+    if count != 1:
+        raise ValueError("Expected one pr-ready dependency list")
+    return header + "jobs:\n" + "".join(by_id[name] for name in selected) + ready
 
 
 def kotlin(text):
@@ -296,7 +303,8 @@ def readme(project):
             "Dependabot checks Gradle and Actions weekly.\n\n"
             "PR checks always run `changes`. Documentation alone can skip builds and tests. "
             "App changes run common checks and the affected platforms. Shared, Gradle, CI and "
-            "unrecognized changes run all enabled checks. See `.github/ci/affected_checks.py`.\n\n"
+            "unrecognized changes run all enabled checks. The final `pr-ready` check accepts "
+            "only skips allowed by `.github/ci/affected_checks.py`.\n\n"
             "Koin provides a silent `Logger` from `:core:logger`. In `CommonModules.kt`, pass "
             "`isDebug = true` only for local debug builds. Release logging requires an explicit "
             "`releaseMinLevel`. Keep sensitive data out of messages and exceptions.\n\n" +
