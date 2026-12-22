@@ -138,10 +138,12 @@ class SetupTest(unittest.TestCase):
                         self.assertEqual(bool(list(out.rglob(test))), "desktop" in platforms)
                     self.assertTrue((out / ".github/dependabot.yml").is_file())
                     self.assertEqual((out / ".github/ci").exists(), "web" in platforms)
+                    self.assertEqual("comparison.html" in (out / "README.md").read_text(),
+                                     {"desktop", "web"}.issubset(platforms))
                     expected = {"pr-checks.yml"}
                     if "web" in platforms:
                         expected.add("pr-results.yml")
-                        for script in ("pr_results.py", "preview.py"):
+                        for script in ("pr_results.py", "preview.py", "screenshot_report.py"):
                             self.assertTrue((out / ".github/ci" / script).is_file())
                     if "desktop" in platforms:
                         expected.add("generate-screenshots.yml")

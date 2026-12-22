@@ -123,7 +123,8 @@ def source_patterns(project):
                     "iosApp/iosApp/Assets.xcassets/AppIcon.appiconset/*.png")
     if "web" in project.platforms:
         yield from ("webApp/src/webMain/resources/index.html", "webApp/src/webMain/resources/styles.css",
-                    ".github/workflows/pr-results.yml", ".github/ci/pr_results.py", ".github/ci/preview.py")
+                    ".github/workflows/pr-results.yml", ".github/ci/pr_results.py", ".github/ci/preview.py",
+                    ".github/ci/screenshot_report.py")
 
 
 def gradle(path, text, project):
@@ -281,9 +282,14 @@ def readme(project):
                "For public PR previews, create a dedicated Netlify site and restrict the GitHub environment "
                "`pr-previews` to the default branch. Set environment variable `NETLIFY_SITE_ID` and secret "
                "`NETLIFY_AUTH_TOKEN` there. After the workflows land on the default branch, PR results "
-               "updates one comment for same-repository PRs and removes drafts on close. "
+               "updates one comment with job results, durations, commit and downloads for same-repository PRs. "
+               "It removes drafts on close. "
                "Without hosting credentials the web bundle is available in Actions.",
     }
+    if "desktop" in project.platforms and "web" in project.platforms:
+        instructions["desktop"] += (" The PR comment includes Roborazzi counts. For failed comparisons, "
+                                    "sign in to GitHub and download Before / After / Diff. "
+                                    "Open `comparison.html` offline within the 14-day retention period.")
     if "desktop" in project.platforms and project.languages != LANGUAGES:
         instructions["desktop"] += (" Run Generate screenshots on a feature branch before the first PR "
                                     "to record references for the selected languages.")
