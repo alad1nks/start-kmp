@@ -11,4 +11,11 @@
     <string name="version">Version</string>
     <string name="platform">Platform</string>
     <string name="settings_save_failed">Could not save your selection. Please try again.</string>
+    <string name="ds_back">Back</string>
+    <string name="ds_cancel">Cancel</string>
+    <string name="ds_confirm">Confirm</string>
+    <string name="ds_empty">Nothing here yet</string>
+    <string name="ds_error">Something went wrong</string>
+    <string name="ds_loading">Loading…</string>
+    <string name="ds_retry">Try again</string>
 </resources>
