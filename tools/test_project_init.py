@@ -86,6 +86,12 @@ class SetupTest(unittest.TestCase):
                     ci = (out / ".github/workflows/pr-checks.yml").read_text()
                     self.assertIn('include(":feature:settings")', settings)
                     self.assertIn("projects.feature.settings", scripts)
+                    self.assertIn('include(":core:logger")', settings)
+                    self.assertIn("projects.core.logger", (out / "shared/build.gradle.kts").read_text())
+                    logger = out / "core/logger/src"
+                    self.assertTrue(any((logger / "commonMain").rglob("Logger.kt")))
+                    self.assertTrue(any((logger / "commonTest").rglob("LoggerTest.kt")))
+                    self.assertEqual(":core:logger:jvmTest" in ci, "desktop" in platforms)
                     self.assertTrue((out / "feature/settings/build.gradle.kts").is_file())
                     self.assertIn("pull_request:", ci)
                     self.assertIn("  lint:", ci)
@@ -94,6 +100,7 @@ class SetupTest(unittest.TestCase):
                         enabled = platform in platforms
                         self.assertEqual((out / (platform + "App")).exists(), enabled)
                         self.assertEqual((out / "shared/src" / (target + "Main")).exists(), enabled)
+                        self.assertEqual((logger / (target + "Main")).exists(), enabled)
                         self.assertEqual(f"{target}Main.dependencies" in scripts, enabled)
                         self.assertEqual(f"  build-{target}:" in ci, enabled)
                         if platform != "ios":
@@ -127,6 +134,14 @@ class SetupTest(unittest.TestCase):
                     if "desktop" in platforms:
                         expected.add("generate-screenshots.yml")
                     self.assertEqual({p.name for p in (out / ".github/workflows").iterdir()}, expected)
+                    agents = (out / "AGENTS.md").read_text()
+                    self.assertIn("# Logging", agents)
+                    self.assertIn("`:core:logger`", agents)
+                    self.assertIn("Koin", agents)
+                    if "desktop" in platforms:
+                        self.assertEqual(agents, (self.template / "AGENTS.md").read_text())
+                    else:
+                        self.assertNotRegex(agents, r"(?i)screenshot|roborazzi|jvmTest")
                     self.assertEqual("verifyRoborazziJvm" in ci, "desktop" in platforms)
                     self.assertEqual((out / "shared/src/jvmTest").exists(), "desktop" in platforms)
 
