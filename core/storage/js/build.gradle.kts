@@ -4,12 +4,20 @@ plugins {
 
 kotlin {
     js {
-        browser()
+        browser {
+            testTask {
+                useKarma { useChromeHeadless() }
+            }
+        }
         binaries.executable()
     }
 
     sourceSets {
+        jsTest.dependencies {
+            implementation(libs.kotlin.test)
+        }
         jsMain.dependencies {
+            implementation(kotlin("dom-api-compat"))
             implementation(libs.koin.core)
             implementation(libs.kotlinx.coroutines.core)
 

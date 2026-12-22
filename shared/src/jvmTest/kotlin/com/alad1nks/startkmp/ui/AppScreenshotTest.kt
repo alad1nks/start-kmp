@@ -98,7 +98,7 @@ class AppScreenshotTest {
                     platform = "Desktop · Java 21",
                     systemDark = systemDark,
                     systemLanguage = "en",
-                    onThemeSelected = { state = state.copy(darkTheme = it) },
+                    onThemeSelected = { state = state.copy(themeMode = it) },
                     onLanguageSelected = { state = state.copy(language = it) },
                 )
             }

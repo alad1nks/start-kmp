@@ -26,6 +26,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.alad1nks.startkmp.core.model.ThemeMode
 import com.alad1nks.startkmp.feature.settings.SettingsState
 import com.alad1nks.startkmp.navigation.Section
 import com.alad1nks.startkmp.resources.Res
@@ -41,10 +42,10 @@ import com.alad1nks.startkmp.resources.theme_system
 @Composable
 internal fun HomeScreen(state: SettingsState, openSettings: (Section) -> Unit) {
     val theme =
-        when (state.darkTheme) {
-            true -> Res.string.theme_dark
-            false -> Res.string.theme_light
-            null -> Res.string.theme_system
+        when (state.themeMode) {
+            ThemeMode.SYSTEM -> Res.string.theme_system
+            ThemeMode.LIGHT -> Res.string.theme_light
+            ThemeMode.DARK -> Res.string.theme_dark
         }
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         Column(

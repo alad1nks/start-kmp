@@ -12,6 +12,7 @@
     <string name="about">О приложении</string>
     <string name="version">Версия</string>
     <string name="platform">Платформа</string>
+    <string name="settings_save_failed">Не удалось сохранить выбор. Попробуйте ещё раз.</string>
     <string name="ds_back">Назад</string>
     <string name="ds_cancel">Отмена</string>
     <string name="ds_confirm">Подтвердить</string>

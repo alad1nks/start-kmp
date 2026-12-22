@@ -8,6 +8,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalLocale
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.alad1nks.startkmp.core.model.Language
+import com.alad1nks.startkmp.core.model.ThemeMode
 import com.alad1nks.startkmp.di.CommonModules
 import com.alad1nks.startkmp.di.PlatformModules
 import com.alad1nks.startkmp.feature.designsystem.theme.AppTheme
@@ -29,17 +30,15 @@ fun App(version: String = "1.0.0", navigator: Navigator = rememberNavigator()) {
         configuration = koinConfiguration { modules(CommonModules + PlatformModules) },
     ) {
         val viewModel = koinViewModel<SettingsViewModel>()
-        val state by viewModel.state.collectAsStateWithLifecycle(initialValue = null)
-        state?.let {
-            AppContent(
-                navigator = navigator,
-                state = it,
-                version = version,
-                platform = remember { getPlatform().name },
-                onThemeSelected = viewModel::selectTheme,
-                onLanguageSelected = viewModel::selectLanguage,
-            )
-        }
+        val state by viewModel.state.collectAsStateWithLifecycle(initialValue = SettingsState())
+        AppContent(
+            navigator = navigator,
+            state = state,
+            version = version,
+            platform = remember { getPlatform().name },
+            onThemeSelected = viewModel::selectTheme,
+            onLanguageSelected = viewModel::selectLanguage,
+        )
     }
 }
 
@@ -48,13 +47,13 @@ internal fun AppContent(
     state: SettingsState,
     version: String,
     platform: String,
-    onThemeSelected: (Boolean?) -> Unit,
+    onThemeSelected: (ThemeMode) -> Unit,
     onLanguageSelected: (Language) -> Unit,
     systemDark: Boolean = isSystemInDarkTheme(),
     systemLanguage: String = LocalLocale.current.language,
     navigator: Navigator = rememberNavigator(),
 ) {
-    AppTheme(darkTheme = state.darkTheme ?: systemDark) {
+    AppTheme(darkTheme = state.themeMode.darkTheme ?: systemDark) {
         CompositionLocalProvider(LocalAppLanguage provides (state.language.code ?: systemLanguage)) {
             NavigationShell(navigator, state) { section ->
                 SettingsScreen(

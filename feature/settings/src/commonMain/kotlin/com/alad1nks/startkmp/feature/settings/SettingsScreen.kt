@@ -29,6 +29,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.alad1nks.startkmp.core.model.Language
+import com.alad1nks.startkmp.core.model.ThemeMode
 import com.alad1nks.startkmp.resources.Res
 import com.alad1nks.startkmp.resources.about
 import com.alad1nks.startkmp.resources.appString
@@ -40,6 +41,7 @@ import com.alad1nks.startkmp.resources.language_ru
 import com.alad1nks.startkmp.resources.language_system
 import com.alad1nks.startkmp.resources.platform
 import com.alad1nks.startkmp.resources.settings
+import com.alad1nks.startkmp.resources.settings_save_failed
 import com.alad1nks.startkmp.resources.theme
 import com.alad1nks.startkmp.resources.version
 
@@ -48,7 +50,7 @@ fun SettingsScreen(
     state: SettingsState,
     version: String,
     platform: String,
-    onThemeSelected: (Boolean?) -> Unit,
+    onThemeSelected: (ThemeMode) -> Unit,
     onLanguageSelected: (Language) -> Unit,
     startAtAbout: Boolean = false,
 ) {
@@ -72,6 +74,9 @@ fun SettingsScreen(
                     style = MaterialTheme.typography.headlineLarge,
                     modifier = Modifier.semantics { heading() },
                 )
+                if (state.saveFailed) {
+                    Text(appString(Res.string.settings_save_failed), color = MaterialTheme.colorScheme.error)
+                }
                 if (wide) {
                     Row(horizontalArrangement = Arrangement.spacedBy(28.dp)) {
                         Appearance(state, onThemeSelected, onLanguageSelected, Modifier.weight(1.35f))
@@ -89,7 +94,7 @@ fun SettingsScreen(
 @Composable
 private fun Appearance(
     state: SettingsState,
-    onThemeSelected: (Boolean?) -> Unit,
+    onThemeSelected: (ThemeMode) -> Unit,
     onLanguageSelected: (Language) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -98,7 +103,7 @@ private fun Appearance(
         Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainer) {
             Column(Modifier.padding(vertical = 12.dp)) {
                 Label(appString(Res.string.theme))
-                ThemePicker(state.darkTheme, onThemeSelected)
+                ThemePicker(state.themeMode, onThemeSelected)
                 Label(appString(Res.string.language))
                 Column(Modifier.selectableGroup()) {
                     for ((language, label) in listOf(
