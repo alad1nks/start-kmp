@@ -86,8 +86,8 @@ def source_patterns(project):
     yield from ("AGENTS.md", ".editorconfig", ".gitignore", "gradlew", "gradlew.bat", "gradle.properties",
                 "gradle/gradle-daemon-jvm.properties", "gradle/libs.versions.toml",
                 "gradle/wrapper/gradle-wrapper.jar", "gradle/wrapper/gradle-wrapper.properties",
-                "settings.gradle.kts", "build.gradle.kts", ".github/workflows/pr-checks.yml",
-                ".github/dependabot.yml", f"{RESOURCES}/values/languages.xml")
+                "settings.gradle.kts", "build.gradle.kts", "config/detekt/detekt.yml",
+                ".github/workflows/pr-checks.yml", ".github/dependabot.yml", f"{RESOURCES}/values/languages.xml")
     sources = {"androidApp": ["main", "debug"], "desktopApp": ["main"], "webApp": ["webMain"],
                "core/storage/js": ["jsMain", "jsTest"]}
     targets = [TARGETS[p] + "Main" for p in project.platforms]
@@ -291,7 +291,8 @@ def readme(project):
             f"Enabled languages are {', '.join(project.languages)}. The default values directory uses {project.languages[0]}.\n\n"
             f"Navigation routes are `home`, `settings` and `settings/about`. Use `{project.package}://settings` "
             "on mobile or as a Desktop launch argument and `#/settings` on Web.\n\n"
-            "Use JDK 21 and run `./gradlew ktlintCheck` from the project root. "
+            "Use JDK 21 and run `./gradlew detekt` from the project root. "
+            "Use `./gradlew detekt --auto-correct --rerun` for supported fixes. "
             "Dependabot checks Gradle and Actions weekly.\n\n"
             "Koin provides a silent `Logger` from `:core:logger`. In `CommonModules.kt`, pass "
             "`isDebug = true` only for local debug builds. Release logging requires an explicit "

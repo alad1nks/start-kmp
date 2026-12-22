@@ -174,4 +174,4 @@ jobs:
         with:
           java-version: '21'
           distribution: 'corretto'
-      - run: ./gradlew ktlintCheck
+      - run: ./gradlew detekt

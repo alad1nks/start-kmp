@@ -1,0 +1,82 @@
+naming:
+  # The wrapper's FunctionName rule cannot configure annotation exceptions.
+  FunctionNaming:
+    ignoreAnnotated: ['Composable', 'Test']
+    excludes: []
+  # Use ktlint Filename for files containing platform implementations and other declarations.
+  MatchingDeclarationName:
+    active: false
+
+style:
+  # Compose layouts and drawing code use inline dimensions and proportions.
+  MagicNumber:
+    active: false
+  # Allow early returns in migrations and other guard-heavy functions.
+  ReturnCount:
+    max: 5
+  # Let the wrapper handle these checks and their supported fixes.
+  MaxLineLength:
+    active: false
+  UnusedImport:
+    active: false
+  WildcardImport:
+    active: false
+
+# The wrapper uses Detekt configuration. Keep these settings aligned with .editorconfig.
+ktlint:
+  active: true
+  code_style: 'ktlint_official'
+  FunctionName:
+    active: false
+  Filename:
+    excludes: ['**/main.kt']
+  NoUnusedImports:
+    active: true
+  TrailingCommaOnCallSite:
+    useTrailingCommaOnCallSite: true
+  TrailingCommaOnDeclarationSite:
+    useTrailingCommaOnDeclarationSite: true
+  MaximumLineLength:
+    maxLineLength: 120
+  BackingPropertyNaming:
+    active: false
+  BinaryExpressionWrapping:
+    active: false
+  ChainMethodContinuation:
+    active: false
+  ClassSignature:
+    active: false
+  FunctionExpressionBody:
+    active: false
+  FunctionLiteral:
+    active: false
+  FunctionTypeModifierSpacing:
+    active: false
+  MultilineLoop:
+    active: false
+  FunctionSignature:
+    active: false
+
+  # The wrapper leaves these ktlint_official rules off by default.
+  BlankLineBeforeDeclaration:
+    active: true
+  IfElseBracing:
+    active: true
+  IfElseWrapping:
+    active: true
+  MultilineExpressionWrapping:
+    active: true
+  NoBlankLineInList:
+    active: true
+  NoConsecutiveComments:
+    active: true
+  NoEmptyFirstLineInClassBody:
+    active: true
+  NoSingleLineBlockComment:
+    active: true
+  StringTemplateIndent:
+    active: true
+  TryCatchFinallySpacing:
+    active: true
+  WhenEntryBracing:
+    active: true

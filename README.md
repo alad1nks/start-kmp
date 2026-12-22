@@ -12,7 +12,7 @@ Run [setup.sh](#creating-your-own-project) to generate an independent app with a
 - Theme and language persistence using DataStore on Android/iOS/Desktop and `localStorage` in the browser.
 - An adaptive Settings screen with system, light and dark themes, plus English, Russian and Kazakh translations.
 - An About section with the app version and platform.
-- A Gradle version catalog and ktlint for Kotlin code.
+- A Gradle version catalog and Detekt with the official ktlint wrapper.
 
 Home opens first on all platforms. [Navigation](#navigation) connects it to Settings and handles deep links.
 The template does not include a network layer or a database.
@@ -38,12 +38,13 @@ See [gradle/libs.versions.toml](gradle/libs.versions.toml) for the version catal
 | AndroidX Activity | 1.13.1 |
 | JetBrains Lifecycle | 2.11.0 |
 | JetBrains Navigation 3 UI | 1.2.0 |
-| ktlint Gradle plugin / ktlint CLI | 15.0.1 / 1.8.0 |
+| Detekt Gradle plugin and ktlint wrapper | 2.0.0-alpha.8 |
 | Foojay resolver convention | 1.0.0 |
 
 The catalog pins [Material 3](https://repo.maven.apache.org/maven2/org/jetbrains/compose/material3/material3/maven-metadata.xml)
 separately from Compose Multiplatform. The Koin BOM aligns the Koin modules.
-The catalog also pins the ktlint CLI independently of the Gradle plugin.
+The Detekt plugin and wrapper share one version in the catalog. See the
+[Detekt compatibility table](https://detekt.dev/docs/introduction/compatibility/) when upgrading Kotlin, Gradle or AGP.
 
 To check for updates, use the official releases for [Kotlin](https://kotlinlang.org/docs/releases.html),
 [Compose Multiplatform](https://github.com/JetBrains/compose-multiplatform/releases),
@@ -96,7 +97,7 @@ To create the full project with the default platform and language lists, run
 ./setup.sh --non-interactive --app-name "My Notes" --project-name my-notes --package org.example.notes
 cd ../my-notes
 git init -b main
-./gradlew :shared:jvmTest :shared:ktlintCheck
+./gradlew :shared:jvmTest detekt
 ```
 
 Read the generated README for platform commands. Configure your own Git remote before pushing.
@@ -118,7 +119,7 @@ for leftover `startkmp`, `start-kmp` and `alad1nks` identifiers before writing.
   Compose Resources uses `<package>.resources` as configured in `resources/build.gradle.kts`.
 - `--platforms` accepts `android,ios,desktop,web` or any nonempty subset. Only selected apps,
   targets, storage backends and PR checks are included. Desktop includes the JVM tests,
-  Roborazzi and the manual screenshot workflow. Without Desktop, use `./gradlew ktlintCheck`
+  Roborazzi and the manual screenshot workflow. Without Desktop, use `./gradlew detekt`
   and the selected platform build commands. Render screenshots only in GitHub Actions.
 - `--languages` accepts `en,ru,kk` or any nonempty subset. Both lists are case-insensitive,
   accept `all` and reject duplicates. `Language.SYSTEM` remains available. The first enabled
@@ -386,20 +387,22 @@ persisted changes through storage events. Generated apps prefix the keys with th
 ## Checks
 
 ```bash
-./gradlew ktlintCheck
-./gradlew ktlintFormat
+./gradlew detekt
+./gradlew detekt --auto-correct --rerun
 ```
 
-The first command checks Kotlin code; the second fixes formatting and modifies files.
-Rules are defined in [.editorconfig](.editorconfig); ktlint is applied to all Gradle subprojects.
-The `ktlint-cli` version catalog entry sets the CLI version independently of the `ktlint` Gradle plugin version.
+Run Detekt from the root to check Kotlin across all platforms, including tests and Gradle Kotlin
+scripts. The second command applies supported fixes in place. Use `--rerun` so Gradle always
+executes the fixes, even when it has a cached report for the same input. Review the diff and run
+the check again.
 
-Run the logger, settings, resource and shared checks locally with
+The official ktlint wrapper takes its settings from [detekt.yml](config/detekt/detekt.yml).
+Keep the formatting rules and Compose and test naming exceptions in sync with [.editorconfig](.editorconfig).
+
+Run the logger, settings, resource and shared tests locally with
 
 ```bash
-./gradlew :shared:jvmTest :shared:ktlintCheck
-./gradlew :core:logger:jvmTest :core:logger:ktlintCheck
-./gradlew :feature:settings:jvmTest :feature:settings:ktlintCheck :resources:jvmTest
+./gradlew :shared:jvmTest :core:logger:jvmTest :feature:settings:jvmTest :resources:jvmTest
 ./gradlew :core:storage:datastore:jvmTest
 ./gradlew :core:storage:js:jsBrowserTest  # Requires Chrome or CHROME_BIN
 ```
@@ -415,7 +418,7 @@ selecting light mode and Kazakh in a wide window. Tests use fixed platform and v
 360 × 640 or 960 × 640 dimensions and zero pixel tolerance. References live in
 `shared/src/jvmTest/screenshots/`. Both workflows use `ubuntu-latest`, Amazon Corretto 21 and Xvfb.
 
-Run `./gradlew :shared:jvmTest :shared:ktlintCheck` locally. The screenshot tests compile and
+Run `./gradlew :shared:jvmTest detekt` locally. The screenshot tests compile and
 skip rendering. Only GitHub Actions records or verifies images.
 
 On each PR the read-only `screenshots` job runs `:shared:verifyRoborazziJvm`. Missing, changed
@@ -457,7 +460,7 @@ JVM jobs use Amazon Corretto 21 to match `gradle/gradle-daemon-jvm.properties`.
 | `build-jvm` | `:desktopApp:jar`, including the Desktop entry point |
 | `test-js` | `:core:storage:js:jsBrowserTest` in headless Chrome |
 | `build-js` | `:webApp:jsBrowserDistribution` and the `web-pr-<number>` static site without source maps |
-| `lint` | `ktlintCheck` across the project |
+| `lint` | `detekt` with ktlint rules across the project |
 
 Download artifacts from the Actions run while signed in. Retention is 14 days.
 Treat APKs and web bundles as code from the PR. [Dependabot](.github/dependabot.yml)
