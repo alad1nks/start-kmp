@@ -13,7 +13,7 @@ jobs:
         uses: actions/checkout@v7.0.1
 
       - name: Set up JDK 21
-        uses: actions/setup-java@v6.0.1
+        uses: actions/setup-java@v6.3.0
         with:
           java-version: '21'
           distribution: 'corretto'
@@ -39,7 +39,7 @@ jobs:
           mv androidApp/build/outputs/apk/release/androidApp-release.apk startkmp.apk
 
       - name: Upload APK to GitHub
-        uses: actions/upload-artifact@v7.0.1
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: app-release
           path: startkmp.apk
@@ -56,7 +56,7 @@ jobs:
           token: ${{ secrets.ACCESS_TOKEN }}
 
       - name: Download APK
-        uses: actions/download-artifact@v8.0.1
+        uses: actions/download-artifact@v8.0.2
         with:
           name: app-release
           path: startkmp/${{ github.ref_name }}
