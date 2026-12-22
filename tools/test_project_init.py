@@ -126,7 +126,7 @@ class SetupTest(unittest.TestCase):
                                             (":webApp:jsBrowserDistribution", "web"), ("web-pr-", "web")):
                         self.assertEqual(token in ci, platform in platforms)
                     self.assertEqual(bool(list(out.rglob("AppPreferencesTest.kt"))), "web" in platforms)
-                    jobs = dict(re.findall(r"^  ([\w-]+):\n((?:    .*\n|\n)*)", ci, flags=re.M))
+                    jobs = dict(re.findall(r"^  ([\w-]+):\n((?:    .*\n|\n)*)", ci.split("jobs:\n", 1)[1], flags=re.M))
                     self.assertEqual("test-js" in jobs, "web" in platforms)
                     if "web" in platforms:
                         self.assertIn(":core:storage:js:jsBrowserTest", jobs["test-js"])
@@ -137,12 +137,17 @@ class SetupTest(unittest.TestCase):
                     for test in ("AppResourceTest.kt", "SettingsViewModelTest.kt", "DesktopSettingsTest.kt"):
                         self.assertEqual(bool(list(out.rglob(test))), "desktop" in platforms)
                     self.assertTrue((out / ".github/dependabot.yml").is_file())
-                    self.assertEqual((out / ".github/ci").exists(), "web" in platforms)
+                    self.assertTrue((out / ".github/ci/affected_checks.py").is_file())
+                    self.assertIn('affected_checks.py" ' + " ".join(platforms) + "\n", jobs["changes"])
+                    for job, body in jobs.items():
+                        if job.startswith("build-") or job in {"test-js", "unit-tests", "screenshots", "lint"}:
+                            self.assertIn("needs: changes", body)
+                            self.assertIn(f"fromJSON(needs.changes.outputs.skip || '[]'), '{job}'", body)
                     expected = {"pr-checks.yml"}
                     if "web" in platforms:
                         expected.add("pr-results.yml")
-                        for script in ("pr_results.py", "preview.py"):
-                            self.assertTrue((out / ".github/ci" / script).is_file())
+                    for script in ("pr_results.py", "preview.py"):
+                        self.assertEqual((out / ".github/ci" / script).is_file(), "web" in platforms)
                     if "desktop" in platforms:
                         expected.add("generate-screenshots.yml")
                     self.assertEqual({p.name for p in (out / ".github/workflows").iterdir()}, expected)

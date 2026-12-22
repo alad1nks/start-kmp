@@ -87,7 +87,7 @@ def source_patterns(project):
                 "gradle/gradle-daemon-jvm.properties", "gradle/libs.versions.toml",
                 "gradle/wrapper/gradle-wrapper.jar", "gradle/wrapper/gradle-wrapper.properties",
                 "settings.gradle.kts", "build.gradle.kts", ".github/workflows/pr-checks.yml",
-                ".github/dependabot.yml", f"{RESOURCES}/values/languages.xml")
+                ".github/ci/affected_checks.py", ".github/dependabot.yml", f"{RESOURCES}/values/languages.xml")
     sources = {"androidApp": ["main", "debug"], "desktopApp": ["main"], "webApp": ["webMain"],
                "core/storage/js": ["jsMain", "jsTest"]}
     targets = [TARGETS[p] + "Main" for p in project.platforms]
@@ -177,7 +177,7 @@ def catalog(text, project):
 
 
 def checks(text, project):
-    jobs = {"build-" + TARGETS[p] for p in project.platforms} | {"lint"}
+    jobs = {"build-" + TARGETS[p] for p in project.platforms} | {"changes", "lint"}
     if "desktop" in project.platforms:
         jobs.update(("screenshots", "unit-tests"))
     if "web" in project.platforms:
@@ -185,6 +185,7 @@ def checks(text, project):
     header, body = text.split("jobs:\n", 1)
     blocks = re.split(r"(?=^  [\w-]+:\n)", body, flags=re.M)
     selected = "".join(block for block in blocks if block.partition(":")[0].strip() in jobs)
+    selected = selected.replace(" ".join(TARGETS), " ".join(project.platforms))
     return header + "jobs:\n" + selected.rstrip() + "\n"
 
 
@@ -293,6 +294,9 @@ def readme(project):
             "on mobile or as a Desktop launch argument and `#/settings` on Web.\n\n"
             "Use JDK 21 and run `./gradlew ktlintCheck` from the project root. "
             "Dependabot checks Gradle and Actions weekly.\n\n"
+            "PR checks always run `changes`. Documentation alone can skip builds and tests. "
+            "App changes run common checks and the affected platforms. Shared, Gradle, CI and "
+            "unrecognized changes run all enabled checks. See `.github/ci/affected_checks.py`.\n\n"
             "Koin provides a silent `Logger` from `:core:logger`. In `CommonModules.kt`, pass "
             "`isDebug = true` only for local debug builds. Release logging requires an explicit "
             "`releaseMinLevel`. Keep sensitive data out of messages and exceptions.\n\n" +

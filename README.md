@@ -447,9 +447,38 @@ New pushes cancel earlier checks for the same PR. Jobs use read-only repository 
 discard checkout credentials and run without signing secrets or a Gradle dependency cache.
 JVM jobs use Amazon Corretto 21 to match `gradle/gradle-daemon-jvm.properties`.
 
+### Which PR checks run
+
+Every PR gets a status, including documentation changes. The fast `changes` job and the
+template's `project-init` tests always run. Generated projects keep `changes` and only
+the jobs for their enabled platforms.
+
+| Changed files | Additional checks |
+| --- | --- |
+| Only root Markdown or `.md`, `.rst`, `.txt`, `.png`, `.jpg`, `.svg` under `docs/` | None |
+| Files under one or more app directories, optionally with docs | `lint`, `unit-tests`, `screenshots` and the affected platform jobs below, where enabled |
+| Any other path, including `shared/`, `core/`, `feature/`, `resources/`, CI, tools or Gradle inputs even inside an app | All enabled jobs |
+
+`androidApp/` selects `build-android`, `iosApp/` selects `build-ios`, `desktopApp/` selects
+`build-jvm` and `webApp/` selects both `build-js` and `test-js`. Only jobs that run can
+produce artifacts or a new web preview.
+
+For both forks and same-repository PRs, `changes` loads the [selection rules](.github/ci/affected_checks.py)
+from the base commit and compares the unique merge base with the PR head using local Git
+history. Renames count as a deletion and an addition. Missing rules, unavailable history,
+multiple merge bases and an empty diff all select the full suite.
+
+**Contract for `pr-ready`.** Require `changes` and `project-init` (when present) to succeed.
+`needs.changes.outputs.skip` is a JSON array of job IDs. Accept `skipped` only for a
+conditional job listed there. An empty array grants no skips. Reject missing or malformed
+output, unexpected skips, failures and cancellations. New jobs require success by default.
+
+### PR jobs and artifacts
+
 | Job | What it verifies or uploads |
 | --- | --- |
-| `project-init` | Generator tests and offline tests for PR reports and preview handling |
+| `changes` | Selects checks from the complete PR diff |
+| `project-init` | Generator tests and offline tests for check selection, PR reports and preview handling |
 | `unit-tests` | `:core:logger:jvmTest :feature:settings:jvmTest :resources:jvmTest :core:storage:datastore:jvmTest` without screenshot rendering |
 | `screenshots` | Full Roborazzi verification and the `screenshots` report, including on failure |
 | `build-android` | `:androidApp:assembleDebug` and the `debug-apk-pr-<number>` artifact |
