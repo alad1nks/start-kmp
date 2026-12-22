@@ -88,7 +88,7 @@ def source_patterns(project):
                 "gradle/wrapper/gradle-wrapper.jar", "gradle/wrapper/gradle-wrapper.properties",
                 "settings.gradle.kts", "build.gradle.kts", ".github/workflows/pr-checks.yml",
                 ".github/dependabot.yml", f"{RESOURCES}/values/languages.xml")
-    sources = {"androidApp": ["main"], "desktopApp": ["main"], "webApp": ["webMain"],
+    sources = {"androidApp": ["main", "debug"], "desktopApp": ["main"], "webApp": ["webMain"],
                "core/storage/js": ["jsMain"]}
     targets = [TARGETS[p] + "Main" for p in project.platforms]
     sources["shared"] = ["commonMain", *targets]
@@ -108,8 +108,11 @@ def source_patterns(project):
     for language in project.languages:
         suffix = "" if language == "en" else "-" + language
         yield f"{RESOURCES}/values{suffix}/strings.xml"
+        if "android" in project.platforms:
+            yield f"androidApp/src/debug/res/values{suffix}/catalog.xml"
     if "android" in project.platforms:
-        yield from ("androidApp/proguard-rules.pro", "androidApp/src/main/AndroidManifest.xml",
+        yield from ("androidApp/src/debug/AndroidManifest.xml",
+                    "androidApp/proguard-rules.pro", "androidApp/src/main/AndroidManifest.xml",
                     "androidApp/src/main/res/values/strings.xml", "androidApp/src/main/res/drawable*/*.xml",
                     "androidApp/src/main/res/mipmap*/*.xml", "androidApp/src/main/res/mipmap*/*.png")
     if "ios" in project.platforms:
@@ -303,8 +306,9 @@ def plan(project):
                 raise ValueError(f"Unsafe input: {relative}")
             path = relative.as_posix()
             target = path.replace(PACKAGE.replace(".", "/"), project.package.replace(".", "/"))
-            # Compose requires unqualified fallback resources even without English.
-            target = target.replace(f"{RESOURCES}/values-{project.languages[0]}/", f"{RESOURCES}/values/")
+            # Compose and the Android catalog both need an unqualified fallback.
+            for root in (RESOURCES, "androidApp/src/debug/res"):
+                target = target.replace(f"{root}/values-{project.languages[0]}/", f"{root}/values/")
             if target in files:
                 raise ValueError(f"Duplicate output: {target}")
             data = source.read_bytes()

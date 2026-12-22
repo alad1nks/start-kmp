@@ -1,0 +1,13 @@
+<resources>
+    <string name="catalog_title">Component catalog</string>
+    <string name="catalog_dark">Use dark theme</string>
+    <string name="catalog_light">Use light theme</string>
+    <string name="catalog_name">Name</string>
+    <string name="catalog_required">Enter a name</string>
+    <string name="catalog_try">Open dialog</string>
+    <string name="catalog_clear">Clear</string>
+    <string name="catalog_reset">Clear the form?</string>
+    <string name="catalog_reset_message">This will remove the name “%1$s”.</string>
+    <string name="catalog_offline">Check your connection.</string>
+    <string name="catalog_show_error">Show error</string>
+</resources>

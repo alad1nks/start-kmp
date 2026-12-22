@@ -167,6 +167,15 @@ class SetupTest(unittest.TestCase):
             info = plistlib.loads((out / "iosApp/iosApp/Info.plist").read_bytes())
             self.assertEqual(info["CFBundleLocalizations"], selected)
 
+    def test_debug_catalog_with_one_language(self):
+        out = self.work / "android-ru"
+        self.setup_project(*OPTIONS, "--platforms", "android", "--languages", "ru", "--output", out)
+        debug = out / "androidApp/src/debug"
+        self.assertTrue((debug / "kotlin/kz/example/dala/ComponentCatalogActivity.kt").is_file())
+        self.assertIn(".ComponentCatalogActivity", (debug / "AndroidManifest.xml").read_text())
+        self.assertEqual(list((debug / "res").iterdir()), [debug / "res/values"])
+        self.assertEqual(ET.parse(debug / "res/values/catalog.xml").findtext("string"), "Каталог компонентов")
+
     def test_desktop_subset_uses_its_own_screenshot_references(self):
         out = self.work / "desktop-kk"
         self.setup_project(*OPTIONS, "--platforms", "desktop", "--languages", "kk", "--output", out)

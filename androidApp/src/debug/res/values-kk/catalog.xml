@@ -1,0 +1,13 @@
+<resources>
+    <string name="catalog_title">Компоненттер каталогы</string>
+    <string name="catalog_dark">Қараңғы тақырыпты қосу</string>
+    <string name="catalog_light">Ашық тақырыпты қосу</string>
+    <string name="catalog_name">Аты</string>
+    <string name="catalog_required">Атыңызды енгізіңіз</string>
+    <string name="catalog_try">Диалогты ашу</string>
+    <string name="catalog_clear">Тазалау</string>
+    <string name="catalog_reset">Пішінді тазалайсыз ба?</string>
+    <string name="catalog_reset_message">«%1$s» аты жойылады.</string>
+    <string name="catalog_offline">Желі байланысын тексеріңіз.</string>
+    <string name="catalog_show_error">Қатені көрсету</string>
+</resources>

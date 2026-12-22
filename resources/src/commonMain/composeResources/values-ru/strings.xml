@@ -10,4 +10,11 @@
     <string name="about">О приложении</string>
     <string name="version">Версия</string>
     <string name="platform">Платформа</string>
+    <string name="ds_back">Назад</string>
+    <string name="ds_cancel">Отмена</string>
+    <string name="ds_confirm">Подтвердить</string>
+    <string name="ds_empty">Здесь пока пусто</string>
+    <string name="ds_error">Что-то пошло не так</string>
+    <string name="ds_loading">Загрузка…</string>
+    <string name="ds_retry">Повторить</string>
 </resources>

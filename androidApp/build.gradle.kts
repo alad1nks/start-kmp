@@ -18,6 +18,9 @@ dependencies {
 
     implementation(libs.compose.uiToolingPreview)
     debugImplementation(libs.compose.uiTooling)
+    debugImplementation(libs.compose.material3)
+    debugImplementation(libs.compose.foundation)
+    debugImplementation(projects.core.designsystem)
 }
 
 android {

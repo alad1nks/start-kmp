@@ -217,7 +217,7 @@ These commands build the framework. Build the complete iOS application and distr
 | [core/storage/common](core/storage/common) | `AppPreferences` and `Storage` contracts, and the shared `StorageImpl` implementation |
 | [core/storage/datastore](core/storage/datastore) | DataStore Preferences for Android, iOS, and JVM |
 | [core/storage/js](core/storage/js) | `AppPreferences` implementation backed by browser `localStorage` |
-| [core/designsystem](core/designsystem) | `AppTheme` and Material 3 color schemes |
+| [core/designsystem](core/designsystem) | `AppTheme`, spacing, typography, shapes and reusable Compose controls |
 | [resources](resources) | Compose Resources translations, `LocalAppLanguage` and `appString` |
 
 Settings access flow:
@@ -280,6 +280,17 @@ to add an app-owned reporter. Sinks run synchronously in order and an exception 
 does not block the next. Keep them fast and safe to call from multiple threads.
 No telemetry SDK or remote sink is included. Messages and exceptions are passed through unchanged.
 Keep secrets, personal data and sensitive exception details out of logs.
+
+### Component catalog
+
+Android debug builds install a second launcher entry, **Component catalog**. Open it to try both themes,
+form validation, a confirmation dialog and the transition from an error to an empty state. The catalog
+follows the device language and keeps its state separate from app settings. Android Studio previews
+live in `ComponentCatalogActivity.kt`.
+
+In shared screens, wrap components in `AppTheme` and use `MaterialTheme.typography`, `MaterialTheme.shapes`
+and `AppSpacing`. Pass translated labels and callbacks to the controls. Default actions and state labels
+follow `LocalAppLanguage`. The screen handles insets around `AppTopBar`.
 
 ### Theme, language, and settings persistence
 

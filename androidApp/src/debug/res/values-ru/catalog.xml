@@ -1,0 +1,13 @@
+<resources>
+    <string name="catalog_title">Каталог компонентов</string>
+    <string name="catalog_dark">Включить тёмную тему</string>
+    <string name="catalog_light">Включить светлую тему</string>
+    <string name="catalog_name">Имя</string>
+    <string name="catalog_required">Введите имя</string>
+    <string name="catalog_try">Открыть диалог</string>
+    <string name="catalog_clear">Очистить</string>
+    <string name="catalog_reset">Очистить форму?</string>
+    <string name="catalog_reset_message">Имя «%1$s» будет удалено.</string>
+    <string name="catalog_offline">Проверьте подключение к сети.</string>
+    <string name="catalog_show_error">Показать ошибку</string>
+</resources>
