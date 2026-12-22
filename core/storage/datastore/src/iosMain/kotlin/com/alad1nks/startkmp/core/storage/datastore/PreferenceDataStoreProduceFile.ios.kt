@@ -1,5 +1,7 @@
 package com.alad1nks.startkmp.core.storage.datastore
 
+import androidx.datastore.core.DataMigration
+import androidx.datastore.preferences.core.Preferences
 import kotlinx.cinterop.ExperimentalForeignApi
 import okio.Path
 import okio.Path.Companion.toPath
@@ -22,3 +24,5 @@ actual val Scope.PreferenceDataStoreProduceFile: Path
             )
         return (requireNotNull(documentDirectory).path + "/${STORAGE_DATA_STORE_FILE_NAME}").toPath()
     }
+
+internal actual fun settingsMigrations(): List<DataMigration<Preferences>> = emptyList()

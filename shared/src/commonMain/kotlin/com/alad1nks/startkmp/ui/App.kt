@@ -8,6 +8,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalLocale
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.alad1nks.startkmp.core.model.Language
+import com.alad1nks.startkmp.core.model.ThemeMode
 import com.alad1nks.startkmp.di.CommonModules
 import com.alad1nks.startkmp.di.PlatformModules
 import com.alad1nks.startkmp.feature.designsystem.theme.AppTheme
@@ -26,16 +27,14 @@ fun App(version: String = "1.0.0") {
         configuration = koinConfiguration { modules(CommonModules + PlatformModules) },
     ) {
         val viewModel = koinViewModel<SettingsViewModel>()
-        val state by viewModel.state.collectAsStateWithLifecycle(initialValue = null)
-        state?.let {
-            AppContent(
-                state = it,
-                version = version,
-                platform = remember { getPlatform().name },
-                onThemeSelected = viewModel::selectTheme,
-                onLanguageSelected = viewModel::selectLanguage,
-            )
-        }
+        val state by viewModel.state.collectAsStateWithLifecycle(initialValue = SettingsState())
+        AppContent(
+            state = state,
+            version = version,
+            platform = remember { getPlatform().name },
+            onThemeSelected = viewModel::selectTheme,
+            onLanguageSelected = viewModel::selectLanguage,
+        )
     }
 }
 
@@ -44,12 +43,12 @@ internal fun AppContent(
     state: SettingsState,
     version: String,
     platform: String,
-    onThemeSelected: (Boolean?) -> Unit,
+    onThemeSelected: (ThemeMode) -> Unit,
     onLanguageSelected: (Language) -> Unit,
     systemDark: Boolean = isSystemInDarkTheme(),
     systemLanguage: String = LocalLocale.current.language,
 ) {
-    AppTheme(darkTheme = state.darkTheme ?: systemDark) {
+    AppTheme(darkTheme = state.themeMode.darkTheme ?: systemDark) {
         CompositionLocalProvider(LocalAppLanguage provides (state.language.code ?: systemLanguage)) {
             SettingsScreen(state, version, platform, onThemeSelected, onLanguageSelected)
         }

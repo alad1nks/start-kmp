@@ -10,6 +10,7 @@
     <string name="about">Қолданба туралы</string>
     <string name="version">Нұсқа</string>
     <string name="platform">Платформа</string>
+    <string name="settings_save_failed">Таңдауыңыз сақталмады. Қайталап көріңіз.</string>
     <string name="ds_back">Артқа</string>
     <string name="ds_cancel">Бас тарту</string>
     <string name="ds_confirm">Растау</string>

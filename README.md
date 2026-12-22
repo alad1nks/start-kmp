@@ -298,7 +298,8 @@ The app observes a single `SettingsViewModel` from `:feature:settings` and passe
 to `SettingsScreen`. Theme and language changes apply at the app root. The screen scrolls, uses two
 columns on wide windows and stacks theme options when space or font size calls for it.
 
-The `dark_theme` Boolean keeps its original meaning. Light writes `false`, dark writes `true` and
+The UI and domain use `ThemeMode.SYSTEM`, `LIGHT` and `DARK`. The `dark_theme` Boolean keeps its
+original meaning. Light writes `false`, dark writes `true` and
 system removes the key so the UI follows `isSystemInDarkTheme()`. The `language` key stores `en`,
 `ru`, `kk` or `system`. Unknown and missing codes also follow the system locale. English is the fallback.
 Android supplies the version from BuildConfig and iOS reads the bundle version. Desktop and Web use
@@ -308,12 +309,18 @@ the default version in `App.kt` (1.0.0). Keep it aligned with the Desktop packag
 | --- | --- |
 | Android | `filesDir/startkmp.preferences_pb` |
 | iOS | The application's Documents directory, `startkmp.preferences_pb` |
-| Desktop | `java.io.tmpdir/startkmp.preferences_pb` |
+| Desktop | `com.alad1nks.startkmp/startkmp.preferences_pb` under the user configuration directory |
 | Web | `localStorage` for the current origin, using the `dark_theme` and `language` keys |
 
-For Desktop, choose a persistent user data directory before releasing the application:
-the temporary directory may be cleared, and template copies that keep the same file name share the same path.
-On Web, applications on the same origin share these keys; add an application-specific prefix if needed.
+Desktop uses `~/Library/Application Support` on macOS, `%APPDATA%` on Windows and
+`$XDG_CONFIG_HOME` or `~/.config` on Linux. When the destination is missing, DataStore imports
+recognized settings from the user's old `java.io.tmpdir/startkmp.preferences_pb` file and leaves it intact.
+An existing destination takes precedence even after resetting settings.
+
+The UI starts with system defaults. DataStore retries read errors with backoff and replaces corrupt files
+with empty preferences. Failed writes leave the last confirmed choice visible. Select again to retry.
+Web keeps changes in memory if storage is blocked or full. Other tabs on the same origin pick up
+persisted changes through storage events. Generated apps prefix the keys with the package name.
 
 ### Extending the template
 
@@ -346,9 +353,11 @@ Run the logger, settings, resource and shared checks locally with
 ./gradlew :shared:jvmTest :shared:ktlintCheck
 ./gradlew :core:logger:jvmTest :core:logger:ktlintCheck
 ./gradlew :feature:settings:jvmTest :feature:settings:ktlintCheck :resources:jvmTest
+./gradlew :core:storage:datastore:jvmTest
+./gradlew :core:storage:js:jsBrowserTest  # Requires Chrome or CHROME_BIN
 ```
 
-The feature tests use isolated temporary DataStore files to check existing keys, selection,
+The JVM tests use isolated temporary DataStore files to check migration, failure recovery, selection,
 restoration across sessions and the return to system defaults. The resource test loads translations
 and checks the English fallback without rendering the UI.
 
@@ -394,11 +403,12 @@ JVM jobs use Amazon Corretto 21 to match `gradle/gradle-daemon-jvm.properties`.
 | Job | What it verifies or uploads |
 | --- | --- |
 | `project-init` | Generator tests and offline tests for PR reports and preview handling |
-| `unit-tests` | `:core:logger:jvmTest :feature:settings:jvmTest :resources:jvmTest` without screenshot rendering |
+| `unit-tests` | `:core:logger:jvmTest :feature:settings:jvmTest :resources:jvmTest :core:storage:datastore:jvmTest` without screenshot rendering |
 | `screenshots` | Full Roborazzi verification and the `screenshots` report, including on failure |
 | `build-android` | `:androidApp:assembleDebug` and the `debug-apk-pr-<number>` artifact |
 | `build-ios` | Unsigned Debug build of the SwiftUI app and Kotlin framework for the iOS Simulator |
 | `build-jvm` | `:desktopApp:jar`, including the Desktop entry point |
+| `test-js` | `:core:storage:js:jsBrowserTest` in headless Chrome |
 | `build-js` | `:webApp:jsBrowserDistribution` and the `web-pr-<number>` static site without source maps |
 | `lint` | `ktlintCheck` across the project |
 

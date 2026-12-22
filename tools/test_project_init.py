@@ -122,7 +122,16 @@ class SetupTest(unittest.TestCase):
                                             ("debug-apk-pr-", "android"), (":androidApp:assembleDebug", "android"),
                                             (":webApp:jsBrowserDistribution", "web"), ("web-pr-", "web")):
                         self.assertEqual(token in ci, platform in platforms)
-                    for test in ("AppResourceTest.kt", "SettingsViewModelTest.kt"):
+                    self.assertEqual(bool(list(out.rglob("AppPreferencesTest.kt"))), "web" in platforms)
+                    jobs = dict(re.findall(r"^  ([\w-]+):\n((?:    .*\n|\n)*)", ci, flags=re.M))
+                    self.assertEqual("test-js" in jobs, "web" in platforms)
+                    if "web" in platforms:
+                        self.assertIn(":core:storage:js:jsBrowserTest", jobs["test-js"])
+                        self.assertNotIn("jsBrowserTest", jobs["build-js"])
+                        self.assertIn(":webApp:jsBrowserDistribution", jobs["build-js"])
+                        self.assertNotIn("jsBrowserDistribution", jobs["test-js"])
+                    self.assertEqual(":core:storage:datastore:jvmTest" in ci, "desktop" in platforms)
+                    for test in ("AppResourceTest.kt", "SettingsViewModelTest.kt", "DesktopSettingsTest.kt"):
                         self.assertEqual(bool(list(out.rglob(test))), "desktop" in platforms)
                     self.assertTrue((out / ".github/dependabot.yml").is_file())
                     self.assertEqual((out / ".github/ci").exists(), "web" in platforms)
