@@ -175,3 +175,26 @@ jobs:
           java-version: '21'
           distribution: 'corretto'
       - run: ./gradlew ktlintCheck
+
+  pr-ready:
+    if: always()
+    needs: [project-init, screenshots, unit-tests, test-js, build-android, build-ios, build-js, build-jvm, lint]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Require every check to succeed
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        shell: python
+        run: |
+          import json
+          import os
+
+          checks = json.loads(os.environ["NEEDS"])
+          if not checks:
+              raise SystemExit("No PR checks reported")
+          for job, check in checks.items():
+              print(f"{job}: {check['result']}")
+          if any(check["result"] != "success" for check in checks.values()):
+              raise SystemExit("PR checks did not all succeed")
