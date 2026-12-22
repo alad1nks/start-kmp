@@ -223,8 +223,8 @@ def render(path, text, project):
             text = text.replace('"en_$key"', f'"{default}_$key"')
         elif path.endswith("/AppScreenshotTest.kt") and project.languages != LANGUAGES:
             # The full interaction suite assumes all three language rows exist.
-            text = re.sub(r"^import .*\.(assertIsSelected|performClick)\n", "", text, flags=re.M)
-            text = re.sub(r"    @Test.*?(?=    private fun checkScreen)", """    @Test
+            text = re.sub(r"^import .*\.(assertTextEquals|performClick)\n", "", text, flags=re.M)
+            text = re.sub(r"    @Test.*?(?=    @Test\n    fun homeCompact)", """    @Test
     fun systemLight() = checkScreen("system-light") {}
 
     @Test
@@ -266,7 +266,7 @@ def render(path, text, project):
         locales = "".join(f"\t\t<string>{code}</string>\n" for code in project.languages)
         text = text.replace("<dict>", "<dict>\n\t<key>CFBundleDisplayName</key>\n"
                             f"\t<string>{html.escape(project.app, quote=False)}</string>\n"
-                            f"\t<key>CFBundleLocalizations</key>\n\t<array>\n{locales}\t</array>")
+                            f"\t<key>CFBundleLocalizations</key>\n\t<array>\n{locales}\t</array>", 1)
     return text.replace("startkmp", project.name)
 
 
@@ -289,6 +289,8 @@ def readme(project):
                                     "to record references for the selected languages.")
     return (f"# {project.name}\n\nBase package `{project.package}`. "
             f"Enabled languages are {', '.join(project.languages)}. The default values directory uses {project.languages[0]}.\n\n"
+            f"Navigation routes are `home`, `settings` and `settings/about`. Use `{project.package}://settings` "
+            "on mobile or as a Desktop launch argument and `#/settings` on Web.\n\n"
             "Use JDK 21 and run `./gradlew ktlintCheck` from the project root. "
             "Dependabot checks Gradle and Actions weekly.\n\n"
             "Koin provides a silent `Logger` from `:core:logger`. In `CommonModules.kt`, pass "

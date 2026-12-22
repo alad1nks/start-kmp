@@ -14,7 +14,8 @@ Run [setup.sh](#creating-your-own-project) to generate an independent app with a
 - An About section with the app version and platform.
 - A Gradle version catalog and ktlint for Kotlin code.
 
-Settings is the initial screen on all platforms. The template does not include navigation, a network layer or a database.
+Home opens first on all platforms. [Navigation](#navigation) connects it to Settings and handles deep links.
+The template does not include a network layer or a database.
 The sections below the setup guide describe the full template checkout.
 
 ## Environment
@@ -36,6 +37,7 @@ See [gradle/libs.versions.toml](gradle/libs.versions.toml) for the version catal
 | Koin / DataStore / Coroutines | 4.2.2 / 1.3.0 / 1.11.0 |
 | AndroidX Activity | 1.13.1 |
 | JetBrains Lifecycle | 2.11.0 |
+| JetBrains Navigation 3 UI | 1.2.0 |
 | ktlint Gradle plugin / ktlint CLI | 15.0.1 / 1.8.0 |
 | Foojay resolver convention | 1.0.0 |
 
@@ -208,7 +210,7 @@ These commands build the framework. Build the complete iOS application and distr
 | [iosApp](iosApp) | Xcode project and SwiftUI wrapper around `MainViewController` |
 | [desktopApp](desktopApp) | JVM entry point, window, and installer configuration |
 | [webApp](webApp) | Browser entry point using `ComposeViewport`, HTML, and CSS |
-| [shared](shared) | App-wide theme and language, Koin setup and platform adapters |
+| [shared](shared) | Home, navigation, app-wide theme and language, Koin setup and platform adapters |
 | [feature/settings](feature/settings) | Material 3 settings UI, `SettingsState`, `SettingsViewModel` and `SettingsModule` |
 | [core/logger](core/logger) | Shared logger, log levels and platform console sinks |
 | [core/model](core/model) | Shared models, currently `Language` |
@@ -243,6 +245,51 @@ Platform differences use `expect`/`actual` declarations for `getPlatform`,
 `App()` creates a `KoinApplication` and loads `CommonModules + PlatformModules`.
 Common modules register the ViewModel, use cases, repository, `Logger` and `Storage`;
 platform modules register the `AppPreferences` implementation.
+
+### Navigation
+
+[Navigator](shared/src/commonMain/kotlin/com/alad1nks/startkmp/navigation/Navigator.kt)
+owns the selected route. Home is always the root. Settings adds one entry and takes a typed
+`Section` argument. About opens the same screen scrolled to its last section. Selecting Settings
+from About returns to Appearance. Repeated selections never grow the stack.
+[NavigationShell](shared/src/commonMain/kotlin/com/alad1nks/startkmp/ui/NavigationShell.kt)
+keeps one `NavDisplay` mounted and switches from a bottom bar to a rail at 600 dp of available width.
+
+The template accepts `com.alad1nks.startkmp://home`, `com.alad1nks.startkmp://settings` and
+`com.alad1nks.startkmp://settings/about`. Generated apps use their base package as the scheme.
+Native links must match exactly. Unknown links leave the current screen in place. These are custom
+schemes without domain verification. Web uses `#/home`, `#/settings` and `#/settings/about` so static
+hosts can serve the same page at any base path. Empty or unrecognized fragments open Home.
+
+| Target | Entry and back behavior | Restoration boundary |
+| --- | --- | --- |
+| Android | VIEW intent on launch or while active. System Back pops Settings. At Home the system takes over. | A `rememberSaveable` saver restores the route and argument when Android restores the activity. |
+| iOS | SwiftUI forwards `onOpenURL` to the window's navigator. The default Compose start-edge swipe drives `NavDisplay`. | SwiftUI state lives with the scene. A fresh process starts at Home unless linked. |
+| Desktop | Pass a URI as the first argument, e.g. `./gradlew :desktopApp:run --args=com.alad1nks.startkmp://settings/about`. Use Esc or Home to return. | State lives in the window. No OS URI registration or disk persistence of the route. |
+| Web | App selections push a history entry. Back, Forward and fragment edits restore the URL without pushing another entry. | Reload restores the URL. Browser Back on a directly loaded link can leave the site. |
+
+#### Design references
+
+The Android sample [Now in Android](https://github.com/android/nowinandroid/tree/2982e63cb691ad49cd009aab43dc206fee6699c2) separates
+[NavigationState.kt](https://github.com/android/nowinandroid/blob/2982e63cb691ad49cd009aab43dc206fee6699c2/core/navigation/src/main/kotlin/com/google/samples/apps/nowinandroid/core/navigation/NavigationState.kt) and [Navigator.kt](https://github.com/android/nowinandroid/blob/2982e63cb691ad49cd009aab43dc206fee6699c2/core/navigation/src/main/kotlin/com/google/samples/apps/nowinandroid/core/navigation/Navigator.kt).
+With just two screens we derive the stack from one saved path. This avoids separate child stacks
+and reflection-based serialization on JS and Native. The typed keys and entry bindings follow
+[TopicNavKey.kt](https://github.com/android/nowinandroid/blob/2982e63cb691ad49cd009aab43dc206fee6699c2/feature/topic/api/src/main/kotlin/com/google/samples/apps/nowinandroid/feature/topic/api/navigation/TopicNavKey.kt) and [TopicEntryProvider.kt](https://github.com/android/nowinandroid/blob/2982e63cb691ad49cd009aab43dc206fee6699c2/feature/topic/impl/src/main/kotlin/com/google/samples/apps/nowinandroid/feature/topic/impl/navigation/TopicEntryProvider.kt).
+The destination metadata and shared display follow [TopLevelNavItem.kt](https://github.com/android/nowinandroid/blob/2982e63cb691ad49cd009aab43dc206fee6699c2/app/src/main/kotlin/com/google/samples/apps/nowinandroid/navigation/TopLevelNavItem.kt) and [NiaApp.kt](https://github.com/android/nowinandroid/blob/2982e63cb691ad49cd009aab43dc206fee6699c2/app/src/main/kotlin/com/google/samples/apps/nowinandroid/ui/NiaApp.kt).
+Here both screens are destinations, and the shell uses Compose resources for all three languages.
+
+Both [Navigation 3](https://kotlinlang.org/docs/multiplatform/compose-navigation-3.html)
+and [Decompose](https://arkivanov.github.io/Decompose/) support all four targets. Navigation 3
+fits the existing Compose UI and app-scoped Settings ViewModel without introducing another
+component lifecycle. Decompose is worth considering when screens need independent business
+components or a native SwiftUI implementation.
+
+| Target | Navigation 3 in this project | Decompose alternative |
+| --- | --- | --- |
+| Android | Compose entries, saved route and system back via Navigation Event | Child Stack, StateKeeper and BackHandler |
+| iOS | Shared entries and Compose [edge gestures](https://kotlinlang.org/docs/multiplatform/whats-new-compose-110.html) | SwiftUI components or [Compose predictive back](https://arkivanov.github.io/Decompose/extensions/compose/) |
+| Desktop JVM | Window-scoped Compose state and keyboard back | Component context with desktop lifecycle integration |
+| Kotlin/JS | Small [History API adapter](shared/src/jsMain/kotlin/com/alad1nks/startkmp/navigation/BrowserNavigation.kt) | [Web Navigation](https://arkivanov.github.io/Decompose/navigation/web-navigation/) binds component navigation to history |
 
 ### Logging
 
@@ -363,7 +410,7 @@ and checks the English fallback without rendering the UI.
 
 ### Screenshot tests
 
-Roborazzi Desktop checks system light and dark mode, selecting dark mode and Russian, and
+Roborazzi Desktop checks Home with a bar and a rail, Settings in system light and dark mode, selecting dark mode and Russian, and
 selecting light mode and Kazakh in a wide window. Tests use fixed platform and version strings,
 360 × 640 or 960 × 640 dimensions and zero pixel tolerance. References live in
 `shared/src/jvmTest/screenshots/`. Both workflows use `ubuntu-latest`, Amazon Corretto 21 and Xvfb.

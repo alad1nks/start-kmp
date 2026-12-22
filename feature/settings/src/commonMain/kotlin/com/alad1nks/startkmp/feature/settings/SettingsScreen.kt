@@ -52,6 +52,7 @@ fun SettingsScreen(
     platform: String,
     onThemeSelected: (ThemeMode) -> Unit,
     onLanguageSelected: (Language) -> Unit,
+    startAtAbout: Boolean = false,
 ) {
     Surface(Modifier.fillMaxSize()) {
         BoxWithConstraints(
@@ -64,7 +65,7 @@ fun SettingsScreen(
                     Modifier
                         .widthIn(max = if (wide) 960.dp else 560.dp)
                         .fillMaxWidth()
-                        .verticalScroll(rememberScrollState())
+                        .verticalScroll(rememberScrollState(initial = if (startAtAbout) Int.MAX_VALUE else 0))
                         .padding(if (wide) 32.dp else 16.dp),
                 verticalArrangement = Arrangement.spacedBy(if (wide) 24.dp else 16.dp),
             ) {
