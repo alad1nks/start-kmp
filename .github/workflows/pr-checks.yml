@@ -71,7 +71,8 @@ jobs:
         with:
           java-version: '21'
           distribution: 'corretto'
-      - run: ./gradlew :core:logger:jvmTest :feature:settings:jvmTest :resources:jvmTest :core:storage:datastore:jvmTest
+      # The screenshots job already runs the full :shared:jvmTest suite.
+      - run: ./gradlew jvmTest -x :shared:jvmTest
 
   test-js:
     runs-on: ubuntu-latest
@@ -117,6 +118,7 @@ jobs:
         with:
           java-version: '21'
           distribution: 'corretto'
+      - run: ./gradlew :shared:iosSimulatorArm64Test
       - run: |
           xcodebuild -project iosApp/iosApp.xcodeproj -scheme iosApp -configuration Debug \
             -destination 'generic/platform=iOS Simulator' \
