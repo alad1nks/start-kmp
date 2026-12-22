@@ -7,6 +7,7 @@ Run [setup.sh](#creating-your-own-project) to generate an independent app with a
 
 - Shared Compose Multiplatform and Material 3 UI, with separate entry points for all four platforms.
 - Separate modules for UI, use cases, repositories, models, and settings storage.
+- Opt-in local logging with configurable levels and [custom sinks](#logging).
 - Koin dependency injection, with ViewModel and Flow for UI state.
 - Theme and language persistence using DataStore on Android/iOS/Desktop and `localStorage` in the browser.
 - An adaptive Settings screen with system, light and dark themes, plus English, Russian and Kazakh translations.
@@ -211,13 +212,14 @@ These commands build the framework. Build the complete iOS application and distr
 | [webApp](webApp) | Browser entry point using `ComposeViewport`, HTML, and CSS |
 | [shared](shared) | Home, navigation, app-wide theme and language, Koin setup and platform adapters |
 | [feature/settings](feature/settings) | Material 3 settings UI, `SettingsState`, `SettingsViewModel` and `SettingsModule` |
+| [core/logger](core/logger) | Shared logger, log levels and platform console sinks |
 | [core/model](core/model) | Shared models, currently `Language` |
 | [core/domain](core/domain) | `GetDarkTheme`, `SetDarkTheme`, `GetLanguage`, `SetLanguage`, and their implementations |
 | [core/data](core/data) | `SettingsRepository`, mapping stored language codes to the model |
 | [core/storage/common](core/storage/common) | `AppPreferences` and `Storage` contracts, and the shared `StorageImpl` implementation |
 | [core/storage/datastore](core/storage/datastore) | DataStore Preferences for Android, iOS, and JVM |
 | [core/storage/js](core/storage/js) | `AppPreferences` implementation backed by browser `localStorage` |
-| [core/designsystem](core/designsystem) | `AppTheme` and Material 3 color schemes |
+| [core/designsystem](core/designsystem) | `AppTheme`, spacing, typography, shapes and reusable Compose controls |
 | [resources](resources) | Compose Resources translations, `LocalAppLanguage` and `appString` |
 
 Settings access flow:
@@ -241,7 +243,7 @@ Platform differences use `expect`/`actual` declarations for `getPlatform`,
 `PlatformModules`, and the DataStore file path.
 
 `App()` creates a `KoinApplication` and loads `CommonModules + PlatformModules`.
-Common modules register the ViewModel, use cases, repository, and `Storage`;
+Common modules register the ViewModel, use cases, repository, `Logger` and `Storage`;
 platform modules register the `AppPreferences` implementation.
 
 ### Navigation
@@ -288,6 +290,54 @@ components or a native SwiftUI implementation.
 | iOS | Shared entries and Compose [edge gestures](https://kotlinlang.org/docs/multiplatform/whats-new-compose-110.html) | SwiftUI components or [Compose predictive back](https://arkivanov.github.io/Decompose/extensions/compose/) |
 | Desktop JVM | Window-scoped Compose state and keyboard back | Component context with desktop lifecycle integration |
 | Kotlin/JS | Small [History API adapter](shared/src/jsMain/kotlin/com/alad1nks/startkmp/navigation/BrowserNavigation.kt) | [Web Navigation](https://arkivanov.github.io/Decompose/navigation/web-navigation/) binds component navigation to history |
+
+### Logging
+
+`CommonModules` provides one `Logger` per Koin application. Add `implementation(projects.core.logger)`
+to a consuming module's `commonMain.dependencies` and inject `Logger` through the constructor.
+In a Koin definition, use `get<Logger>()`.
+
+```kotlin
+class Importer(private val logger: Logger) {
+    fun onFailure(cause: Throwable) {
+        logger.error("Import failed", cause)
+    }
+}
+```
+
+All four methods (`debug`, `info`, `warn`, `error`) accept an optional throwable. The template's
+`Logger()` is silent. Pass an explicit build flag in
+[CommonModules.kt](shared/src/commonMain/kotlin/com/alad1nks/startkmp/di/CommonModules.kt)
+to enable debug logging. The default debug minimum is `DEBUG`. A `null` minimum disables that mode,
+including release by default. Thresholds include the named level and all higher levels.
+
+```kotlin
+fun appLogger(isDebug: Boolean, extraSink: LogSink) =
+    Logger(
+        isDebug = isDebug,
+        debugMinLevel = LogLevel.INFO,
+        releaseMinLevel = LogLevel.ERROR,
+        sinks = listOf(platformLogSink(), extraSink),
+    )
+```
+
+The default sink writes to Logcat (tag `App`), the iOS console, Desktop stdout/stderr or the
+browser console. A custom list replaces the default. Implement `LogSink { level, message, throwable -> … }`
+to add an app-owned reporter. Sinks run synchronously in order and an exception in one sink
+does not block the next. Keep them fast and safe to call from multiple threads.
+No telemetry SDK or remote sink is included. Messages and exceptions are passed through unchanged.
+Keep secrets, personal data and sensitive exception details out of logs.
+
+### Component catalog
+
+Android debug builds install a second launcher entry, **Component catalog**. Open it to try both themes,
+form validation, a confirmation dialog and the transition from an error to an empty state. The catalog
+follows the device language and keeps its state separate from app settings. Android Studio previews
+live in `ComponentCatalogActivity.kt`.
+
+In shared screens, wrap components in `AppTheme` and use `MaterialTheme.typography`, `MaterialTheme.shapes`
+and `AppSpacing`. Pass translated labels and callbacks to the controls. Default actions and state labels
+follow `LocalAppLanguage`. The screen handles insets around `AppTopBar`.
 
 ### Theme, language, and settings persistence
 
@@ -337,10 +387,11 @@ The first command checks Kotlin code; the second fixes formatting and modifies f
 Rules are defined in [.editorconfig](.editorconfig); ktlint is applied to all Gradle subprojects.
 The `ktlint-cli` version catalog entry sets the CLI version independently of the `ktlint` Gradle plugin version.
 
-Run the settings, resource and shared checks locally with
+Run the logger, settings, resource and shared checks locally with
 
 ```bash
 ./gradlew :shared:jvmTest :shared:ktlintCheck
+./gradlew :core:logger:jvmTest :core:logger:ktlintCheck
 ./gradlew :feature:settings:jvmTest :feature:settings:ktlintCheck :resources:jvmTest
 ```
 
@@ -390,7 +441,7 @@ JVM jobs use Amazon Corretto 21 to match `gradle/gradle-daemon-jvm.properties`.
 | Job | What it verifies or uploads |
 | --- | --- |
 | `project-init` | Generator tests and offline tests for PR reports and preview handling |
-| `unit-tests` | `:feature:settings:jvmTest :resources:jvmTest` without screenshot rendering |
+| `unit-tests` | `:core:logger:jvmTest :feature:settings:jvmTest :resources:jvmTest` without screenshot rendering |
 | `screenshots` | Full Roborazzi verification and the `screenshots` report, including on failure |
 | `build-android` | `:androidApp:assembleDebug` and the `debug-apk-pr-<number>` artifact |
 | `build-ios` | Unsigned Debug build of the SwiftUI app and Kotlin framework for the iOS Simulator |

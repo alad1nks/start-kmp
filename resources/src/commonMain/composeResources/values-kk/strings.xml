@@ -12,4 +12,11 @@
     <string name="about">Қолданба туралы</string>
     <string name="version">Нұсқа</string>
     <string name="platform">Платформа</string>
+    <string name="ds_back">Артқа</string>
+    <string name="ds_cancel">Бас тарту</string>
+    <string name="ds_confirm">Растау</string>
+    <string name="ds_empty">Әзірге ештеңе жоқ</string>
+    <string name="ds_error">Бірдеңе дұрыс болмады</string>
+    <string name="ds_loading">Жүктелуде…</string>
+    <string name="ds_retry">Қайталау</string>
 </resources>

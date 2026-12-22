@@ -1,3 +1,10 @@
+# Logging
+
+- Inject `Logger` from `:core:logger` through Koin.
+- Use `println`, Android `Log`, `NSLog` and browser `console` directly only in platform log sinks.
+- Keep tokens, passwords and personal data out of log messages and attached exceptions.
+- Leave release logging disabled unless explicitly requested.
+
 # Screenshot tests
 
 - Render screenshots only in GitHub Actions. Never set `GITHUB_ACTIONS` locally, run Roborazzi

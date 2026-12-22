@@ -67,6 +67,7 @@ kotlin {
             implementation(projects.core.data)
             implementation(projects.core.designsystem)
             implementation(projects.core.domain)
+            implementation(projects.core.logger)
             implementation(projects.core.model)
             implementation(projects.core.storage.common)
             implementation(projects.resources)

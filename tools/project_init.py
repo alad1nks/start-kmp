@@ -32,7 +32,7 @@ class Project:
     @property
     def modules(self):
         modules = ["shared", "feature/settings", "resources", "core/data", "core/designsystem", "core/domain",
-                   "core/model", "core/storage/common"]
+                   "core/logger", "core/model", "core/storage/common"]
         if "web" in self.platforms:
             modules.append("core/storage/js")
         if any(p != "web" for p in self.platforms):
@@ -83,21 +83,22 @@ def configure(args):
 
 def source_patterns(project):
     """Only take build inputs, never a recursive copy of the checkout."""
-    yield from (".editorconfig", ".gitignore", "gradlew", "gradlew.bat", "gradle.properties",
+    yield from ("AGENTS.md", ".editorconfig", ".gitignore", "gradlew", "gradlew.bat", "gradle.properties",
                 "gradle/gradle-daemon-jvm.properties", "gradle/libs.versions.toml",
                 "gradle/wrapper/gradle-wrapper.jar", "gradle/wrapper/gradle-wrapper.properties",
                 "settings.gradle.kts", "build.gradle.kts", ".github/workflows/pr-checks.yml",
                 ".github/dependabot.yml", f"{RESOURCES}/values/languages.xml")
-    sources = {"androidApp": ["main"], "desktopApp": ["main"], "webApp": ["webMain"],
+    sources = {"androidApp": ["main", "debug"], "desktopApp": ["main"], "webApp": ["webMain"],
                "core/storage/js": ["jsMain"]}
     targets = [TARGETS[p] + "Main" for p in project.platforms]
     sources["shared"] = ["commonMain", *targets]
+    sources["core/logger"] = ["commonMain", "commonTest", *targets]
     sources["core/storage/datastore"] = ["commonMain", *(t for t in targets if t != "jsMain")]
     if "desktop" in project.platforms:
         sources["shared"].append("jvmTest")
         for module in ("feature/settings", "resources"):
             sources[module] = ["commonMain", "jvmTest"]
-        yield from ("AGENTS.md", ".github/workflows/generate-screenshots.yml")
+        yield ".github/workflows/generate-screenshots.yml"
         if project.languages == LANGUAGES:
             yield "shared/src/jvmTest/screenshots/*.png"
     for module in project.modules:
@@ -107,8 +108,11 @@ def source_patterns(project):
     for language in project.languages:
         suffix = "" if language == "en" else "-" + language
         yield f"{RESOURCES}/values{suffix}/strings.xml"
+        if "android" in project.platforms:
+            yield f"androidApp/src/debug/res/values{suffix}/catalog.xml"
     if "android" in project.platforms:
-        yield from ("androidApp/proguard-rules.pro", "androidApp/src/main/AndroidManifest.xml",
+        yield from ("androidApp/src/debug/AndroidManifest.xml",
+                    "androidApp/proguard-rules.pro", "androidApp/src/main/AndroidManifest.xml",
                     "androidApp/src/main/res/values/strings.xml", "androidApp/src/main/res/drawable*/*.xml",
                     "androidApp/src/main/res/mipmap*/*.xml", "androidApp/src/main/res/mipmap*/*.png")
     if "ios" in project.platforms:
@@ -200,6 +204,8 @@ def render(path, text, project):
         text = catalog(text, project)
     elif path == "gradle.properties" and "android" not in project.platforms:
         text = text.split("#Android")[0].rstrip() + "\n"
+    elif path == "AGENTS.md" and "desktop" not in project.platforms:
+        text = re.sub(r"^# Screenshot tests\n.*?(?=^# |\Z)", "", text, flags=re.M | re.S).rstrip() + "\n"
     elif path.endswith("pr-checks.yml"):
         text = checks(text, project)
     elif path.endswith(".kt"):
@@ -266,7 +272,7 @@ def readme(project):
         "android": "Android — run `./gradlew :androidApp:assembleDebug` with Android SDK 37.1.",
         "ios": "iOS — set TEAM_ID in iosApp/Configuration/Config.xcconfig and open iosApp/iosApp.xcodeproj.",
         "desktop": "Desktop — run `./gradlew :desktopApp:run`. Run "
-                   "`./gradlew :feature:settings:jvmTest :resources:jvmTest :shared:jvmTest` locally. "
+                   "`./gradlew :core:logger:jvmTest :feature:settings:jvmTest :resources:jvmTest :shared:jvmTest` locally. "
                    "Render screenshots only in GitHub Actions (see AGENTS.md).",
         "web": "Web — run `./gradlew :webApp:jsBrowserDevelopmentRun`. "
                "For public PR previews, create a dedicated Netlify site and restrict the GitHub environment "
@@ -283,7 +289,10 @@ def readme(project):
             f"Navigation routes are `home`, `settings` and `settings/about`. Use `{project.package}://settings` "
             "on mobile or as a Desktop launch argument and `#/settings` on Web.\n\n"
             "Use JDK 21 and run `./gradlew ktlintCheck` from the project root. "
-            "Dependabot checks Gradle and Actions weekly.\n\n" +
+            "Dependabot checks Gradle and Actions weekly.\n\n"
+            "Koin provides a silent `Logger` from `:core:logger`. In `CommonModules.kt`, pass "
+            "`isDebug = true` only for local debug builds. Release logging requires an explicit "
+            "`releaseMinLevel`. Keep sensitive data out of messages and exceptions.\n\n" +
             "".join("- " + instructions[p] + "\n" for p in project.platforms))
 
 
@@ -299,8 +308,9 @@ def plan(project):
                 raise ValueError(f"Unsafe input: {relative}")
             path = relative.as_posix()
             target = path.replace(PACKAGE.replace(".", "/"), project.package.replace(".", "/"))
-            # Compose requires unqualified fallback resources even without English.
-            target = target.replace(f"{RESOURCES}/values-{project.languages[0]}/", f"{RESOURCES}/values/")
+            # Compose and the Android catalog both need an unqualified fallback.
+            for root in (RESOURCES, "androidApp/src/debug/res"):
+                target = target.replace(f"{root}/values-{project.languages[0]}/", f"{root}/values/")
             if target in files:
                 raise ValueError(f"Duplicate output: {target}")
             data = source.read_bytes()

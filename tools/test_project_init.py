@@ -89,6 +89,12 @@ class SetupTest(unittest.TestCase):
                     ci = (out / ".github/workflows/pr-checks.yml").read_text()
                     self.assertIn('include(":feature:settings")', settings)
                     self.assertIn("projects.feature.settings", scripts)
+                    self.assertIn('include(":core:logger")', settings)
+                    self.assertIn("projects.core.logger", (out / "shared/build.gradle.kts").read_text())
+                    logger = out / "core/logger/src"
+                    self.assertTrue(any((logger / "commonMain").rglob("Logger.kt")))
+                    self.assertTrue(any((logger / "commonTest").rglob("LoggerTest.kt")))
+                    self.assertEqual(":core:logger:jvmTest" in ci, "desktop" in platforms)
                     self.assertTrue((out / "feature/settings/build.gradle.kts").is_file())
                     self.assertIn("pull_request:", ci)
                     self.assertIn("  lint:", ci)
@@ -97,6 +103,7 @@ class SetupTest(unittest.TestCase):
                         enabled = platform in platforms
                         self.assertEqual((out / (platform + "App")).exists(), enabled)
                         self.assertEqual((out / "shared/src" / (target + "Main")).exists(), enabled)
+                        self.assertEqual((logger / (target + "Main")).exists(), enabled)
                         self.assertEqual(f"{target}Main.dependencies" in scripts, enabled)
                         self.assertEqual(f"  build-{target}:" in ci, enabled)
                         if platform != "ios":
@@ -130,6 +137,14 @@ class SetupTest(unittest.TestCase):
                     if "desktop" in platforms:
                         expected.add("generate-screenshots.yml")
                     self.assertEqual({p.name for p in (out / ".github/workflows").iterdir()}, expected)
+                    agents = (out / "AGENTS.md").read_text()
+                    self.assertIn("# Logging", agents)
+                    self.assertIn("`:core:logger`", agents)
+                    self.assertIn("Koin", agents)
+                    if "desktop" in platforms:
+                        self.assertEqual(agents, (self.template / "AGENTS.md").read_text())
+                    else:
+                        self.assertNotRegex(agents, r"(?i)screenshot|roborazzi|jvmTest")
                     self.assertEqual("verifyRoborazziJvm" in ci, "desktop" in platforms)
                     self.assertEqual((out / "shared/src/jvmTest").exists(), "desktop" in platforms)
 
@@ -154,6 +169,15 @@ class SetupTest(unittest.TestCase):
             self.assertIn(f'lang="{selected[0]}"', (out / "webApp/src/webMain/resources/index.html").read_text())
             info = plistlib.loads((out / "iosApp/iosApp/Info.plist").read_bytes())
             self.assertEqual(info["CFBundleLocalizations"], selected)
+
+    def test_debug_catalog_with_one_language(self):
+        out = self.work / "android-ru"
+        self.setup_project(*OPTIONS, "--platforms", "android", "--languages", "ru", "--output", out)
+        debug = out / "androidApp/src/debug"
+        self.assertTrue((debug / "kotlin/kz/example/dala/ComponentCatalogActivity.kt").is_file())
+        self.assertIn(".ComponentCatalogActivity", (debug / "AndroidManifest.xml").read_text())
+        self.assertEqual(list((debug / "res").iterdir()), [debug / "res/values"])
+        self.assertEqual(ET.parse(debug / "res/values/catalog.xml").findtext("string"), "Каталог компонентов")
 
     def test_desktop_subset_uses_its_own_screenshot_references(self):
         out = self.work / "desktop-kk"
