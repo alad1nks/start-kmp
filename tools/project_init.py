@@ -185,8 +185,15 @@ def checks(text, project):
         jobs.add("test-js")
     header, body = text.split("jobs:\n", 1)
     blocks = re.split(r"(?=^  [\w-]+:\n)", body, flags=re.M)
-    selected = "".join(block for block in blocks if block.partition(":")[0].strip() in jobs)
-    return header + "jobs:\n" + selected.rstrip() + "\n"
+    by_id = {block.partition(":")[0].strip(): block for block in blocks if block}
+    selected = [name for name in by_id if name in jobs]
+    if jobs.difference(selected) or "pr-ready" not in by_id:
+        raise ValueError("Missing PR check in template")
+    ready, count = re.subn(r"^    needs: \[.*\]$", f"    needs: [{', '.join(selected)}]",
+                           by_id["pr-ready"], flags=re.M)
+    if count != 1:
+        raise ValueError("Expected one pr-ready dependency list")
+    return header + "jobs:\n" + "".join(by_id[name] for name in selected) + ready
 
 
 def kotlin(text):
@@ -298,7 +305,8 @@ def readme(project):
             f"Navigation routes are `home`, `settings` and `settings/about`. Use `{project.package}://settings` "
             "on mobile or as a Desktop launch argument and `#/settings` on Web.\n\n"
             "Use JDK 21 and run `./gradlew ktlintCheck` from the project root. "
-            "Dependabot checks Gradle and Actions weekly.\n\n"
+            "Dependabot checks Gradle and Actions weekly. The final `pr-ready` check requires "
+            "every PR job for the selected platforms and lint to pass.\n\n"
             "Koin provides a silent `Logger` from `:core:logger`. In `CommonModules.kt`, pass "
             "`isDebug = true` only for local debug builds. Release logging requires an explicit "
             "`releaseMinLevel`. Keep sensitive data out of messages and exceptions.\n\n" +
