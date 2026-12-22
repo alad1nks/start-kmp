@@ -535,17 +535,31 @@ and does not require updating the branch after every change to `main`. Other rul
 See the [GitHub rules API](https://docs.github.com/en/rest/repos/rules) for the payload
 and effective branch rules.
 
-### PR links and web previews
+### PR results and web previews
 
 [PR results](.github/workflows/pr-results.yml) takes effect once installed on the default branch.
-After checks finish, it updates one bot comment with the commit, run, available APK, screenshot
-report and web bundle. A failed check can still produce useful links. Fork and Dependabot PRs
-use the read-only checks and download artifacts directly from Actions. The reporting job
-requires permission to write PR comments. It checks the current PR head, runs only scripts
-from the default branch and reads static files from the triggering run's ZIP in memory.
+After a successful or failed run it updates one bot comment with the head commit, overall result,
+elapsed time and links to the run and individual jobs. Each row shows the job status and duration.
+Available downloads include the debug APK, screenshot report and web bundle even if a check fails.
+
+The Roborazzi section shows total, unchanged, changed, added and recorded counts and lists up
+to ten failing filenames. For changed or missing references, sign in to GitHub, click
+**Download Before / After / Diff** and open `comparison.html` locally. The self-contained
+file shows up to 50 failures with a full-size toggle. **Before** is the reference checked
+by the PR, **After** is the actual capture and **Diff** is Roborazzi's comparison.
+New captures have no reference. Missing images are marked in place. If the summary or
+comparison is unavailable, inspect the **screenshots** artifact and job logs.
+
+The comparison is a [GitHub Actions download](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/download-workflow-artifacts)
+for signed-in readers, retained for 14 days. Images stay in Actions and are never sent to Netlify.
+A read-only job without preview credentials reads bounded ZIP data in memory and builds the
+script-free HTML from PNGs and validated names. Only the separate publishing job can write
+PR comments and use the preview environment. Both run code from the default branch.
+Fork and Dependabot PRs use read-only checks and download artifacts directly from Actions.
+Run `python3 -m unittest discover -s tools` to test the generator and reporting offline.
 
 To add a live preview link, enable [Netlify draft deploys](https://docs.netlify.com/api-and-cli-guides/api-guides/get-started-with-api/)
-for this repository. Without both settings below the workflow only posts artifact links.
+for this repository. The report works without hosting credentials.
 
 1. Create a dedicated Netlify site for public previews without a Git integration, custom domain
    or application secrets. Use a separate account with access limited to preview resources.

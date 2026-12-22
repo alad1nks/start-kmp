@@ -11,19 +11,54 @@ on:
 permissions: {}
 
 jobs:
-  results:
-    # Never use a PR checkout, execute artifact contents or trust PR-supplied metadata.
+  report:
     if: >-
-      (github.event_name == 'workflow_run' &&
-       github.event.workflow_run.event == 'pull_request' &&
-       github.event.workflow_run.path == '.github/workflows/pr-checks.yml' &&
-       github.event.workflow_run.head_repository.id == github.event.repository.id &&
-       github.event.workflow_run.pull_requests[0].number &&
-       github.event.workflow_run.actor.login != 'dependabot[bot]' &&
-       contains(fromJSON('["success","failure"]'), github.event.workflow_run.conclusion)) ||
-      (github.event_name == 'pull_request_target' &&
-       github.event.pull_request.head.repo.id == github.event.repository.id &&
-       github.event.pull_request.user.login != 'dependabot[bot]')
+      github.event_name == 'workflow_run' &&
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.path == '.github/workflows/pr-checks.yml' &&
+      github.event.workflow_run.head_repository.id == github.event.repository.id &&
+      github.event.workflow_run.pull_requests[0].number &&
+      github.event.workflow_run.actor.login != 'dependabot[bot]' &&
+      contains(fromJSON('["success","failure"]'), github.event.workflow_run.conclusion)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      summary: ${{ steps.report.outputs.summary }}
+      gallery: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - &trusted-checkout
+        uses: actions/checkout@v7.0.1
+        with:
+          ref: refs/heads/${{ github.event.repository.default_branch }}
+          persist-credentials: false
+          sparse-checkout: .github/ci
+      - name: Read Roborazzi results and build an offline comparison
+        id: report
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CHECKS_RUN_ID: ${{ github.event.workflow_run.id }}
+        run: python3 .github/ci/screenshot_report.py
+      - uses: actions/upload-artifact@v7.0.2
+        id: upload
+        if: steps.report.outputs.gallery == 'true'
+        with:
+          path: comparison.html
+          archive: false
+          overwrite: true
+          retention-days: 14
+
+  results:
+    needs: report
+    # Keep links and cleanup available if report generation fails or the PR closes.
+    if: >-
+      !cancelled() && (
+        (github.event_name == 'workflow_run' && needs.report.result != 'skipped') ||
+        (github.event_name == 'pull_request_target' &&
+         github.event.pull_request.head.repo.id == github.event.repository.id &&
+         github.event.pull_request.user.login != 'dependabot[bot]'))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment:
@@ -37,14 +72,12 @@ jobs:
       actions: read
       pull-requests: write
     steps:
-      - uses: actions/checkout@v7.0.1
-        with:
-          ref: refs/heads/${{ github.event.repository.default_branch }}
-          persist-credentials: false
-          sparse-checkout: .github/ci
-      - name: Update preview and PR links
+      - *trusted-checkout
+      - name: Update preview and PR results
         env:
           GH_TOKEN: ${{ github.token }}
+          ROBORAZZI_SUMMARY: ${{ needs.report.outputs.summary }}
+          GALLERY_ID: ${{ needs.report.outputs.gallery }}
           NETLIFY_SITE_ID: ${{ vars.NETLIFY_SITE_ID }}
           NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
         run: python3 .github/ci/pr_results.py

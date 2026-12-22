@@ -214,10 +214,12 @@ class SetupTest(unittest.TestCase):
                         if job.startswith("build-") or job in {"test-js", "unit-tests", "screenshots", "lint"}:
                             self.assertIn("needs: changes", body)
                             self.assertIn(f"fromJSON(needs.changes.outputs.skip || '[]'), '{job}'", body)
+                    self.assertEqual("comparison.html" in (out / "README.md").read_text(),
+                                     {"desktop", "web"}.issubset(platforms))
                     expected = {"pr-checks.yml"}
                     if "web" in platforms:
                         expected.add("pr-results.yml")
-                    for script in ("pr_results.py", "preview.py"):
+                    for script in ("pr_results.py", "preview.py", "screenshot_report.py"):
                         self.assertEqual((out / ".github/ci" / script).is_file(), "web" in platforms)
                     if "desktop" in platforms:
                         expected.add("generate-screenshots.yml")
