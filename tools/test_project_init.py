@@ -1,11 +1,15 @@
 """Black-box setup tests. Never run Gradle or render screenshots here."""
 
 import itertools
+import json
+import os
 import plistlib
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
+import textwrap
 import unittest
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -15,6 +19,54 @@ APP = 'Дала & "Tea" $5'
 OPTIONS = ["--non-interactive", "--app-name", APP, "--project-name", "Dala-App", "--package", "kz.example.dala"]
 PLATFORMS = {"android": "android", "ios": "ios", "desktop": "jvm", "web": "js"}
 RESOURCES = Path("resources/src/commonMain/composeResources")
+
+
+def check_jobs(workflow):
+    body = workflow.split("jobs:\n", 1)[1]
+    return dict(re.findall(r"^  ([\w-]+):\n((?:    .*\n|\n)*)", body, flags=re.M))
+
+
+def dependencies(job):
+    return re.search(r"^    needs: \[(.+)\]$", job, re.M)[1].split(", ")
+
+
+class PrReadyTest(unittest.TestCase):
+    def test_all_checks_must_succeed(self):
+        jobs = check_jobs((ROOT / ".github/workflows/pr-checks.yml").read_text())
+        ready = jobs.pop("pr-ready")
+        self.assertIn("project-init", jobs)
+        self.assertCountEqual(dependencies(ready), jobs)
+        self.assertIn("    if: always()\n", ready)
+        self.assertIn("toJSON(needs)", ready)
+        self.assertIn("shell: python\n", ready)
+        script = textwrap.dedent(ready.split("run: |\n", 1)[1])
+
+        def passes(needs):
+            result = subprocess.run([sys.executable, "-c", script], capture_output=True,
+                                    env={**os.environ, "NEEDS": json.dumps(needs)})
+            return result.returncode == 0
+
+        success = {name: {"result": "success"} for name in jobs}
+        self.assertTrue(passes(success))
+        self.assertFalse(passes({}))
+        for result in ("failure", "cancelled", "skipped", "unknown", None):
+            with self.subTest(result=result):
+                self.assertFalse(passes({**success, "screenshots": {"result": result}}))
+
+    def test_disabled_main_ruleset(self):
+        config = json.loads((ROOT / ".github/rulesets/main.json").read_text())
+        self.assertEqual(config["enforcement"], "disabled")
+        self.assertEqual(config["target"], "branch")
+        self.assertEqual(config["conditions"], {"ref_name": {"include": ["refs/heads/main"], "exclude": []}})
+        self.assertEqual(config["bypass_actors"], [])
+        rules = {rule["type"]: rule.get("parameters") for rule in config["rules"]}
+        self.assertCountEqual(rules, ["pull_request", "required_status_checks", "non_fast_forward"])
+        self.assertEqual(rules["pull_request"]["required_approving_review_count"], 0)
+        self.assertFalse(rules["pull_request"]["require_code_owner_review"])
+        self.assertFalse(rules["pull_request"]["require_last_push_approval"])
+        self.assertEqual(rules["required_status_checks"]["required_status_checks"],
+                         [{"context": "pr-ready", "integration_id": 15368}])
+        self.assertFalse(rules["required_status_checks"]["strict_required_status_checks_policy"])
 
 
 class SetupTest(unittest.TestCase):
@@ -126,7 +178,10 @@ class SetupTest(unittest.TestCase):
                                             (":webApp:jsBrowserDistribution", "web"), ("web-pr-", "web")):
                         self.assertEqual(token in ci, platform in platforms)
                     self.assertEqual(bool(list(out.rglob("AppPreferencesTest.kt"))), "web" in platforms)
-                    jobs = dict(re.findall(r"^  ([\w-]+):\n((?:    .*\n|\n)*)", ci, flags=re.M))
+                    jobs = check_jobs(ci)
+                    ready = jobs.pop("pr-ready")
+                    self.assertCountEqual(dependencies(ready), jobs)
+                    self.assertIn("    if: always()\n", ready)
                     readme = (out / "README.md").read_text()
                     unit_command = "./gradlew jvmTest -x :shared:jvmTest"
                     ios_command = "./gradlew :shared:iosSimulatorArm64Test"
