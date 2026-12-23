@@ -31,7 +31,7 @@ def dependencies(job):
 
 
 class PrReadyTest(unittest.TestCase):
-    def test_all_checks_must_succeed(self):
+    def test_only_selected_skips_are_allowed(self):
         jobs = check_jobs((ROOT / ".github/workflows/pr-checks.yml").read_text())
         ready = jobs.pop("pr-ready")
         self.assertIn("project-init", jobs)
@@ -47,11 +47,27 @@ class PrReadyTest(unittest.TestCase):
             return result.returncode == 0
 
         success = {name: {"result": "success"} for name in jobs}
+        self.assertFalse(passes(success))
+        success["changes"]["outputs"] = {"skip": "[]"}
         self.assertTrue(passes(success))
         self.assertFalse(passes({}))
         for result in ("failure", "cancelled", "skipped", "unknown", None):
             with self.subTest(result=result):
                 self.assertFalse(passes({**success, "screenshots": {"result": result}}))
+
+        def selection(skip):
+            return {"result": "success", "outputs": {"skip": skip}}
+
+        docs = {name: {"result": "skipped"} for name in jobs if name not in ("changes", "project-init")}
+        self.assertTrue(passes({**success, **docs, "changes": selection(json.dumps(sorted(docs)))}))
+        allowed = {**success, "changes": selection('["build-ios"]'), "build-ios": {"result": "skipped"}}
+        self.assertTrue(passes(allowed))
+        for result in ("failure", "cancelled"):
+            self.assertFalse(passes({**allowed, "build-ios": {"result": result}}))
+        for job in ("changes", "project-init", "lint"):
+            self.assertFalse(passes({**allowed, job: {"result": "skipped"}}))
+        for invalid in ("", "null", "{}", '"build-ios"', '["changes"]', '["project-init"]', '["unknown"]'):
+            self.assertFalse(passes({**success, "changes": selection(invalid)}))
 
     def test_disabled_main_ruleset(self):
         config = json.loads((ROOT / ".github/rulesets/main.json").read_text())
@@ -202,12 +218,19 @@ class SetupTest(unittest.TestCase):
                     for test in ("AppResourceTest.kt", "SettingsViewModelTest.kt", "DesktopSettingsTest.kt"):
                         self.assertEqual(bool(list(out.rglob(test))), "desktop" in platforms)
                     self.assertTrue((out / ".github/dependabot.yml").is_file())
-                    self.assertEqual((out / ".github/ci").exists(), "web" in platforms)
+                    self.assertTrue((out / ".github/ci/affected_checks.py").is_file())
+                    self.assertIn('affected_checks.py" ' + " ".join(platforms) + "\n", jobs["changes"])
+                    for job, body in jobs.items():
+                        if job.startswith("build-") or job in {"test-js", "unit-tests", "screenshots", "lint"}:
+                            self.assertIn("needs: changes", body)
+                            self.assertIn(f"fromJSON(needs.changes.outputs.skip || '[]'), '{job}'", body)
+                    self.assertEqual("comparison.html" in (out / "README.md").read_text(),
+                                     {"desktop", "web"}.issubset(platforms))
                     expected = {"pr-checks.yml"}
                     if "web" in platforms:
                         expected.add("pr-results.yml")
-                        for script in ("pr_results.py", "preview.py"):
-                            self.assertTrue((out / ".github/ci" / script).is_file())
+                    for script in ("pr_results.py", "preview.py", "screenshot_report.py"):
+                        self.assertEqual((out / ".github/ci" / script).is_file(), "web" in platforms)
                     if "desktop" in platforms:
                         expected.add("generate-screenshots.yml")
                     self.assertEqual({p.name for p in (out / ".github/workflows").iterdir()}, expected)

@@ -449,9 +449,33 @@ New pushes cancel earlier checks for the same PR. Jobs use read-only repository 
 discard checkout credentials and run without signing secrets or a Gradle dependency cache.
 JVM jobs use Amazon Corretto 21 to match `gradle/gradle-daemon-jvm.properties`.
 
+### Which PR checks run
+
+Every PR gets a status, including documentation changes. The fast `changes` job and the
+template's `project-init` tests always run. Generated projects keep `changes` and only
+the jobs for their enabled platforms.
+
+| Changed files | Additional checks |
+| --- | --- |
+| Only root Markdown or `.md`, `.rst`, `.txt`, `.png`, `.jpg`, `.svg` under `docs/` | None |
+| Files under one or more app directories, optionally with docs | `lint`, `unit-tests`, `screenshots` and the affected platform jobs below, where enabled |
+| Any other path, including `shared/`, `core/`, `feature/`, `resources/`, CI, tools or Gradle inputs even inside an app | All enabled jobs |
+
+`androidApp/` selects `build-android`, `iosApp/` selects `build-ios`, `desktopApp/` selects
+`build-jvm` and `webApp/` selects both `build-js` and `test-js`. Only jobs that run can
+produce artifacts or a new web preview.
+
+For both forks and same-repository PRs, `changes` loads the [selection rules](.github/ci/affected_checks.py)
+from the base commit and compares the unique merge base with the PR head using local Git
+history. Renames count as a deletion and an addition. Missing rules, unavailable history,
+multiple merge bases and an empty diff all select the full suite.
+
+### PR jobs and artifacts
+
 | Job | What it verifies or uploads |
 | --- | --- |
-| `project-init` | Generator tests and offline tests for PR reports and preview handling |
+| `changes` | Selects checks from the complete PR diff |
+| `project-init` | Generator tests and offline tests for check selection, PR reports and preview handling |
 | `unit-tests` | `./gradlew jvmTest -x :shared:jvmTest` runs the other modules' JVM tests without rendering screenshots |
 | `screenshots` | Runs the full `:shared:jvmTest` suite through Roborazzi and uploads the `screenshots` report even on failure |
 | `build-android` | `:androidApp:assembleDebug` and the `debug-apk-pr-<number>` artifact |
@@ -460,7 +484,12 @@ JVM jobs use Amazon Corretto 21 to match `gradle/gradle-daemon-jvm.properties`.
 | `test-js` | `:core:storage:js:jsBrowserTest` in headless Chrome |
 | `build-js` | `:webApp:jsBrowserDistribution` and the `web-pr-<number>` static site without source maps |
 | `lint` | `ktlintCheck` across the project |
-| `pr-ready` | Requires `success` from every other job in this workflow |
+| `pr-ready` | Requires success for every job except explicitly allowed skips |
+
+`changes` and `project-init` (when present) must succeed. The final `pr-ready` job accepts
+`skipped` only for conditional jobs listed in the JSON array `needs.changes.outputs.skip`.
+An empty array grants no skips. Missing or malformed output, unexpected skips, failures
+and cancellations fail the check. New jobs require success by default.
 
 The final job uses `always()` so a failure, cancellation or skip in a dependency cannot
 silently skip the verdict. Its log lists each job and result. Keep every other job in
@@ -508,17 +537,31 @@ and does not require updating the branch after every change to `main`. Other rul
 See the [GitHub rules API](https://docs.github.com/en/rest/repos/rules) for the payload
 and effective branch rules.
 
-### PR links and web previews
+### PR results and web previews
 
 [PR results](.github/workflows/pr-results.yml) takes effect once installed on the default branch.
-After checks finish, it updates one bot comment with the commit, run, available APK, screenshot
-report and web bundle. A failed check can still produce useful links. Fork and Dependabot PRs
-use the read-only checks and download artifacts directly from Actions. The reporting job
-requires permission to write PR comments. It checks the current PR head, runs only scripts
-from the default branch and reads static files from the triggering run's ZIP in memory.
+After a successful or failed run it updates one bot comment with the head commit, overall result,
+elapsed time and links to the run and individual jobs. Each row shows the job status and duration.
+Available downloads include the debug APK, screenshot report and web bundle even if a check fails.
+
+The Roborazzi section shows total, unchanged, changed, added and recorded counts and lists up
+to ten failing filenames. For changed or missing references, sign in to GitHub, click
+**Download Before / After / Diff** and open `comparison.html` locally. The self-contained
+file shows up to 50 failures with a full-size toggle. **Before** is the reference checked
+by the PR, **After** is the actual capture and **Diff** is Roborazzi's comparison.
+New captures have no reference. Missing images are marked in place. If the summary or
+comparison is unavailable, inspect the **screenshots** artifact and job logs.
+
+The comparison is a [GitHub Actions download](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/download-workflow-artifacts)
+for signed-in readers, retained for 14 days. Images stay in Actions and are never sent to Netlify.
+A read-only job without preview credentials reads bounded ZIP data in memory and builds the
+script-free HTML from PNGs and validated names. Only the separate publishing job can write
+PR comments and use the preview environment. Both run code from the default branch.
+Fork and Dependabot PRs use read-only checks and download artifacts directly from Actions.
+Run `python3 -m unittest discover -s tools` to test the generator and reporting offline.
 
 To add a live preview link, enable [Netlify draft deploys](https://docs.netlify.com/api-and-cli-guides/api-guides/get-started-with-api/)
-for this repository. Without both settings below the workflow only posts artifact links.
+for this repository. The report works without hosting credentials.
 
 1. Create a dedicated Netlify site for public previews without a Git integration, custom domain
    or application secrets. Use a separate account with access limited to preview resources.

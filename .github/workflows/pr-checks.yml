@@ -12,6 +12,30 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      skip: ${{ steps.select.outputs.skip }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: select
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        # Use the base revision's rules, including for forks. Bootstrap with the full suite.
+        run: |
+          if [[ "$BASE_SHA" =~ ^[0-9a-f]{40}$ ]] &&
+             git show "$BASE_SHA:.github/ci/affected_checks.py" > "$RUNNER_TEMP/affected_checks.py" 2>/dev/null; then
+            python3 -I "$RUNNER_TEMP/affected_checks.py" android ios desktop web
+          else
+            echo 'Base selection rules unavailable. Running all checks.'
+            echo 'skip=[]' >> "$GITHUB_OUTPUT"
+          fi
+
   project-init:
     runs-on: ubuntu-latest
     steps:
@@ -21,6 +45,8 @@ jobs:
       - run: python3 -m unittest discover -s tools
 
   screenshots:
+    needs: changes
+    if: ${{ !contains(fromJSON(needs.changes.outputs.skip || '[]'), 'screenshots') }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -61,6 +87,8 @@ jobs:
           retention-days: 14
 
   unit-tests:
+    needs: changes
+    if: ${{ !contains(fromJSON(needs.changes.outputs.skip || '[]'), 'unit-tests') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -75,6 +103,8 @@ jobs:
       - run: ./gradlew jvmTest -x :shared:jvmTest
 
   test-js:
+    needs: changes
+    if: ${{ !contains(fromJSON(needs.changes.outputs.skip || '[]'), 'test-js') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -88,6 +118,8 @@ jobs:
       - run: ./gradlew :core:storage:js:jsBrowserTest
 
   build-android:
+    needs: changes
+    if: ${{ !contains(fromJSON(needs.changes.outputs.skip || '[]'), 'build-android') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -108,6 +140,8 @@ jobs:
           retention-days: 14
 
   build-ios:
+    needs: changes
+    if: ${{ !contains(fromJSON(needs.changes.outputs.skip || '[]'), 'build-ios') }}
     runs-on: macos-latest
     timeout-minutes: 45
     steps:
@@ -126,6 +160,8 @@ jobs:
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
 
   build-js:
+    needs: changes
+    if: ${{ !contains(fromJSON(needs.changes.outputs.skip || '[]'), 'build-js') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -153,6 +189,8 @@ jobs:
           retention-days: 14
 
   build-jvm:
+    needs: changes
+    if: ${{ !contains(fromJSON(needs.changes.outputs.skip || '[]'), 'build-jvm') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -166,6 +204,8 @@ jobs:
       - run: ./gradlew :desktopApp:jar
 
   lint:
+    needs: changes
+    if: ${{ !contains(fromJSON(needs.changes.outputs.skip || '[]'), 'lint') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -180,12 +220,12 @@ jobs:
 
   pr-ready:
     if: always()
-    needs: [project-init, screenshots, unit-tests, test-js, build-android, build-ios, build-js, build-jvm, lint]
+    needs: [changes, project-init, screenshots, unit-tests, test-js, build-android, build-ios, build-js, build-jvm, lint]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: {}
     steps:
-      - name: Require every check to succeed
+      - name: Require success or an explicitly allowed skip
         env:
           NEEDS: ${{ toJSON(needs) }}
         shell: python
@@ -194,9 +234,17 @@ jobs:
           import os
 
           checks = json.loads(os.environ["NEEDS"])
-          if not checks:
-              raise SystemExit("No PR checks reported")
           for job, check in checks.items():
               print(f"{job}: {check['result']}")
-          if any(check["result"] != "success" for check in checks.values()):
-              raise SystemExit("PR checks did not all succeed")
+          if checks.get("changes", {}).get("result") != "success":
+              raise SystemExit("Check selection did not succeed")
+          skip = json.loads(checks["changes"]["outputs"]["skip"])
+          conditional = {"screenshots", "unit-tests", "test-js", "build-android",
+                         "build-ios", "build-js", "build-jvm", "lint"}
+          if not isinstance(skip, list) or not set(skip) <= conditional & checks.keys():
+              raise SystemExit("Invalid list of allowed skips")
+          for job, check in checks.items():
+              if check["result"] == "skipped" and job in skip:
+                  continue
+              if check["result"] != "success":
+                  raise SystemExit(f"Unexpected result for {job}")
