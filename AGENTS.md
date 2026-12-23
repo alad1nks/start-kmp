@@ -5,13 +5,18 @@
 - Keep tokens, passwords and personal data out of log messages and attached exceptions.
 - Leave release logging disabled unless explicitly requested.
 
+# Kotlin checks
+
+- Run `./gradlew detekt` from the root. Use `./gradlew detekt --auto-correct --rerun` for supported fixes.
+- Keep the ktlint wrapper settings in `config/detekt/detekt.yml` aligned with `.editorconfig`.
+
 # Screenshot tests
 
 - Render screenshots only in GitHub Actions. Never set `GITHUB_ACTIONS` locally, run Roborazzi
   locally or edit PNGs by hand.
 - Put shared UI tests in `shared/src/jvmTest/kotlin` with class names ending in `ScreenshotTest`.
   Follow `AppScreenshotTest` for the CI guard, fixed data, dimensions, theme and strict comparison.
-- Run `./gradlew :shared:jvmTest :shared:ktlintCheck` locally. Screenshot tests compile and skip rendering.
+- Run `./gradlew :shared:jvmTest detekt` locally. Screenshot tests compile and skip rendering.
 - Keep cleanup limited to full CI runs. A filtered run can delete references for skipped tests.
 
 ## Intentional visual changes

@@ -8,17 +8,17 @@ androidx-activity = "1.13.1"
 androidx-lifecycle = "2.11.0"
 composeMultiplatform = "1.13.0"
 datastore = "1.3.0"
+detekt = "2.0.0-alpha.8"
 koin-bom = "4.2.2"
 kotlin = "2.5.0"
 kotlinx-coroutines = "1.11.0"
-ktlint = "15.0.1"
-ktlint-cli = "1.8.0"
 material3 = "1.13.0"
 navigation3 = "1.2.0"
 materialIcons = "1.7.3"
 roborazzi = "1.82.0"
 
 [libraries]
+detekt-ktlint = { module = "dev.detekt:detekt-rules-ktlint-wrapper", version.ref = "detekt" }
 navigation3-ui = { module = "org.jetbrains.androidx.navigation3:navigation3-ui", version.ref = "navigation3" }
 compose-materialIcons = { module = "org.jetbrains.compose.material:material-icons-core", version.ref = "materialIcons" }
 kotlin-test = { module = "org.jetbrains.kotlin:kotlin-test", version.ref = "kotlin" }
@@ -50,5 +50,5 @@ composeMultiplatform = { id = "org.jetbrains.compose", version.ref = "composeMul
 composeCompiler = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 kotlinJvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
 kotlinMultiplatform = { id = "org.jetbrains.kotlin.multiplatform", version.ref = "kotlin" }
-ktlint = { id = "org.jlleitschuh.gradle.ktlint", version.ref = "ktlint" }
+detekt = { id = "dev.detekt", version.ref = "detekt" }
 roborazzi = { id = "io.github.takahirom.roborazzi", version.ref = "roborazzi" }

@@ -86,7 +86,7 @@ def source_patterns(project):
     yield from ("AGENTS.md", ".editorconfig", ".gitignore", "gradlew", "gradlew.bat", "gradle.properties",
                 "gradle/gradle-daemon-jvm.properties", "gradle/libs.versions.toml",
                 "gradle/wrapper/gradle-wrapper.jar", "gradle/wrapper/gradle-wrapper.properties",
-                "settings.gradle.kts", "build.gradle.kts", ".github/workflows/pr-checks.yml",
+                "settings.gradle.kts", "build.gradle.kts", "config/detekt/detekt.yml", ".github/workflows/pr-checks.yml",
                 ".github/ci/affected_checks.py", ".github/dependabot.yml", f"{RESOURCES}/values/languages.xml")
     sources = {"androidApp": ["main", "debug"], "desktopApp": ["main"], "webApp": ["webMain"],
                "core/storage/js": ["jsMain", "jsTest"]}
@@ -306,7 +306,8 @@ def readme(project):
             f"Enabled languages are {', '.join(project.languages)}. The default values directory uses {project.languages[0]}.\n\n"
             f"Navigation routes are `home`, `settings` and `settings/about`. Use `{project.package}://settings` "
             "on mobile or as a Desktop launch argument and `#/settings` on Web.\n\n"
-            "Use JDK 21 and run `./gradlew ktlintCheck` from the project root. "
+            "Use JDK 21 and run `./gradlew detekt` from the project root. "
+            "Use `./gradlew detekt --auto-correct --rerun` for supported fixes. "
             "Dependabot checks Gradle and Actions weekly.\n\n"
             "PR checks always run `changes`. Documentation alone can skip builds and tests. "
             "App changes run common checks and the affected platforms. Shared, Gradle, CI and "

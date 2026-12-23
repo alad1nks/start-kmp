@@ -166,7 +166,13 @@ class SetupTest(unittest.TestCase):
                     self.assertIn('"kz.example.dala://home"', next(common_tests.rglob("NavigatorTest.kt")).read_text())
                     self.assertTrue((out / "feature/settings/build.gradle.kts").is_file())
                     self.assertIn("pull_request:", ci)
-                    self.assertIn("  lint:", ci)
+                    self.assertEqual(ci.count("  lint:"), 1)
+                    self.assertIn("run: ./gradlew detekt\n", ci)
+                    self.assertNotIn("--auto-correct", ci)
+                    for path in (".editorconfig", "config/detekt/detekt.yml"):
+                        self.assertEqual((out / path).read_bytes(), (self.template / path).read_bytes())
+                    for path in ("README.md", "AGENTS.md"):
+                        self.assertIn("./gradlew detekt --auto-correct --rerun", (out / path).read_text())
                     self.assertNotIn("project-init:", ci)
                     for platform, target in PLATFORMS.items():
                         enabled = platform in platforms
