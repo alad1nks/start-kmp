@@ -86,8 +86,8 @@ def source_patterns(project):
     yield from ("AGENTS.md", ".editorconfig", ".gitignore", "gradlew", "gradlew.bat", "gradle.properties",
                 "gradle/gradle-daemon-jvm.properties", "gradle/libs.versions.toml",
                 "gradle/wrapper/gradle-wrapper.jar", "gradle/wrapper/gradle-wrapper.properties",
-                "settings.gradle.kts", "build.gradle.kts", "config/detekt/detekt.yml",
-                ".github/workflows/pr-checks.yml", ".github/dependabot.yml", f"{RESOURCES}/values/languages.xml")
+                "settings.gradle.kts", "build.gradle.kts", "config/detekt/detekt.yml", ".github/workflows/pr-checks.yml",
+                ".github/ci/affected_checks.py", ".github/dependabot.yml", f"{RESOURCES}/values/languages.xml")
     sources = {"androidApp": ["main", "debug"], "desktopApp": ["main"], "webApp": ["webMain"],
                "core/storage/js": ["jsMain", "jsTest"]}
     targets = [TARGETS[p] + "Main" for p in project.platforms]
@@ -123,7 +123,8 @@ def source_patterns(project):
                     "iosApp/iosApp/Assets.xcassets/AppIcon.appiconset/*.png")
     if "web" in project.platforms:
         yield from ("webApp/src/webMain/resources/index.html", "webApp/src/webMain/resources/styles.css",
-                    ".github/workflows/pr-results.yml", ".github/ci/pr_results.py", ".github/ci/preview.py")
+                    ".github/workflows/pr-results.yml", ".github/ci/pr_results.py", ".github/ci/preview.py",
+                    ".github/ci/screenshot_report.py")
 
 
 def gradle(path, text, project):
@@ -177,7 +178,7 @@ def catalog(text, project):
 
 
 def checks(text, project):
-    jobs = {"build-" + TARGETS[p] for p in project.platforms} | {"lint"}
+    jobs = {"build-" + TARGETS[p] for p in project.platforms} | {"changes", "lint"}
     if "desktop" in project.platforms:
         jobs.update(("screenshots", "unit-tests"))
     if "web" in project.platforms:
@@ -188,6 +189,7 @@ def checks(text, project):
     selected = [name for name in by_id if name in jobs]
     if jobs.difference(selected) or "pr-ready" not in by_id:
         raise ValueError("Missing PR check in template")
+    by_id["changes"] = by_id["changes"].replace(" ".join(TARGETS), " ".join(project.platforms))
     ready, count = re.subn(r"^    needs: \[.*\]$", f"    needs: [{', '.join(selected)}]",
                            by_id["pr-ready"], flags=re.M)
     if count != 1:
@@ -288,9 +290,14 @@ def readme(project):
                "For public PR previews, create a dedicated Netlify site and restrict the GitHub environment "
                "`pr-previews` to the default branch. Set environment variable `NETLIFY_SITE_ID` and secret "
                "`NETLIFY_AUTH_TOKEN` there. After the workflows land on the default branch, PR results "
-               "updates one comment for same-repository PRs and removes drafts on close. "
+               "updates one comment with job results, durations, commit and downloads for same-repository PRs. "
+               "It removes drafts on close. "
                "Without hosting credentials the web bundle is available in Actions.",
     }
+    if "desktop" in project.platforms and "web" in project.platforms:
+        instructions["desktop"] += (" The PR comment includes Roborazzi counts. For failed comparisons, "
+                                    "sign in to GitHub and download Before / After / Diff. "
+                                    "Open `comparison.html` offline within the 14-day retention period.")
     if "desktop" in project.platforms and project.languages != LANGUAGES:
         instructions["desktop"] += (" Run Generate screenshots on a feature branch before the first PR "
                                     "to record references for the selected languages.")
@@ -300,8 +307,11 @@ def readme(project):
             "on mobile or as a Desktop launch argument and `#/settings` on Web.\n\n"
             "Use JDK 21 and run `./gradlew detekt` from the project root. "
             "Use `./gradlew detekt --auto-correct --rerun` for supported fixes. "
-            "Dependabot checks Gradle and Actions weekly. The final `pr-ready` check requires "
-            "every PR job for the selected platforms and lint to pass.\n\n"
+            "Dependabot checks Gradle and Actions weekly.\n\n"
+            "PR checks always run `changes`. Documentation alone can skip builds and tests. "
+            "App changes run common checks and the affected platforms. Shared, Gradle, CI and "
+            "unrecognized changes run all enabled checks. The final `pr-ready` check accepts "
+            "only skips allowed by `.github/ci/affected_checks.py`.\n\n"
             "Koin provides a silent `Logger` from `:core:logger`. In `CommonModules.kt`, pass "
             "`isDebug = true` only for local debug builds. Release logging requires an explicit "
             "`releaseMinLevel`. Keep sensitive data out of messages and exceptions.\n\n" +
