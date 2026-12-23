@@ -162,7 +162,8 @@ class SetupTest(unittest.TestCase):
                     logger = out / "core/logger/src"
                     self.assertTrue(any((logger / "commonMain").rglob("Logger.kt")))
                     self.assertTrue(any((logger / "commonTest").rglob("LoggerTest.kt")))
-                    self.assertEqual(":core:logger:jvmTest" in ci, "desktop" in platforms)
+                    common_tests = out / "shared/src/commonTest"
+                    self.assertIn('"kz.example.dala://home"', next(common_tests.rglob("NavigatorTest.kt")).read_text())
                     self.assertTrue((out / "feature/settings/build.gradle.kts").is_file())
                     self.assertIn("pull_request:", ci)
                     self.assertEqual(ci.count("  lint:"), 1)
@@ -194,7 +195,6 @@ class SetupTest(unittest.TestCase):
                     self.assertNotIn("secrets.", ci)
                     self.assertNotIn("cache:", ci)
                     for token, platform in ((":desktopApp:jar", "desktop"), ("unit-tests:", "desktop"),
-                                            (":resources:jvmTest", "desktop"), (":feature:settings:jvmTest", "desktop"),
                                             ("CODE_SIGNING_ALLOWED=NO", "ios"), ("xcodebuild", "ios"),
                                             ("debug-apk-pr-", "android"), (":androidApp:assembleDebug", "android"),
                                             (":webApp:jsBrowserDistribution", "web"), ("web-pr-", "web")):
@@ -204,13 +204,23 @@ class SetupTest(unittest.TestCase):
                     ready = jobs.pop("pr-ready")
                     self.assertCountEqual(dependencies(ready), jobs)
                     self.assertIn("    if: always()\n", ready)
+                    readme = (out / "README.md").read_text()
+                    unit_command = "./gradlew jvmTest -x :shared:jvmTest"
+                    ios_command = "./gradlew :shared:iosSimulatorArm64Test"
+                    self.assertEqual(unit_command in readme, "desktop" in platforms)
+                    self.assertEqual(ios_command in readme, "ios" in platforms)
+                    self.assertEqual(ios_command in ci, "ios" in platforms)
+                    if "ios" in platforms:
+                        self.assertIn(ios_command, jobs["build-ios"])
+                    if "desktop" in platforms:
+                        self.assertEqual(re.findall(r"run: (.+)", jobs["unit-tests"]), [unit_command])
+                        self.assertIn(":shared:verifyRoborazziJvm", jobs["screenshots"])
                     self.assertEqual("test-js" in jobs, "web" in platforms)
                     if "web" in platforms:
                         self.assertIn(":core:storage:js:jsBrowserTest", jobs["test-js"])
                         self.assertNotIn("jsBrowserTest", jobs["build-js"])
                         self.assertIn(":webApp:jsBrowserDistribution", jobs["build-js"])
                         self.assertNotIn("jsBrowserDistribution", jobs["test-js"])
-                    self.assertEqual(":core:storage:datastore:jvmTest" in ci, "desktop" in platforms)
                     for test in ("AppResourceTest.kt", "SettingsViewModelTest.kt", "DesktopSettingsTest.kt"):
                         self.assertEqual(bool(list(out.rglob(test))), "desktop" in platforms)
                     self.assertTrue((out / ".github/dependabot.yml").is_file())

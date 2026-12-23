@@ -91,7 +91,7 @@ def source_patterns(project):
     sources = {"androidApp": ["main", "debug"], "desktopApp": ["main"], "webApp": ["webMain"],
                "core/storage/js": ["jsMain", "jsTest"]}
     targets = [TARGETS[p] + "Main" for p in project.platforms]
-    sources["shared"] = ["commonMain", *targets]
+    sources["shared"] = ["commonMain", "commonTest", *targets]
     sources["core/logger"] = ["commonMain", "commonTest", *targets]
     sources["core/storage/datastore"] = ["commonMain", *(t for t in targets if t != "jsMain")]
     if "desktop" in project.platforms:
@@ -282,9 +282,10 @@ def render(path, text, project):
 def readme(project):
     instructions = {
         "android": "Android — run `./gradlew :androidApp:assembleDebug` with Android SDK 37.1.",
-        "ios": "iOS — set TEAM_ID in iosApp/Configuration/Config.xcconfig and open iosApp/iosApp.xcodeproj.",
-        "desktop": "Desktop — run `./gradlew :desktopApp:run`. Run "
-                   "`./gradlew :core:logger:jvmTest :feature:settings:jvmTest :resources:jvmTest :core:storage:datastore:jvmTest :shared:jvmTest` locally. "
+        "ios": "iOS — set TEAM_ID in iosApp/Configuration/Config.xcconfig and open iosApp/iosApp.xcodeproj. "
+               "Run `./gradlew :shared:iosSimulatorArm64Test` on an Apple silicon Mac with an iOS Simulator.",
+        "desktop": "Desktop — run `./gradlew :desktopApp:run`. Run `./gradlew jvmTest` locally. "
+                   "PR checks run `./gradlew jvmTest -x :shared:jvmTest` because the screenshots job runs the shared suite. "
                    "Render screenshots only in GitHub Actions (see AGENTS.md).",
         "web": "Web — run `./gradlew :webApp:jsBrowserDevelopmentRun`. "
                "For public PR previews, create a dedicated Netlify site and restrict the GitHub environment "

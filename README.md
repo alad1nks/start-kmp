@@ -119,8 +119,8 @@ for leftover `startkmp`, `start-kmp` and `alad1nks` identifiers before writing.
   Compose Resources uses `<package>.resources` as configured in `resources/build.gradle.kts`.
 - `--platforms` accepts `android,ios,desktop,web` or any nonempty subset. Only selected apps,
   targets, storage backends and PR checks are included. Desktop includes the JVM tests,
-  Roborazzi and the manual screenshot workflow. Without Desktop, use `./gradlew detekt`
-  and the selected platform build commands. Render screenshots only in GitHub Actions.
+  Roborazzi and the manual screenshot workflow. iOS includes the shared simulator tests
+  even without Desktop. Render screenshots only in GitHub Actions.
 - `--languages` accepts `en,ru,kk` or any nonempty subset. Both lists are case-insensitive,
   accept `all` and reject duplicates. `Language.SYSTEM` remains available. The first enabled
   language in EN → RU → KK order supplies the unqualified `values` resources, iOS development
@@ -399,13 +399,17 @@ the check again.
 The official ktlint wrapper takes its settings from [detekt.yml](config/detekt/detekt.yml).
 Keep the formatting rules and Compose and test naming exceptions in sync with [.editorconfig](.editorconfig).
 
-Run the logger, settings, resource and shared tests locally with
+Run the tests locally from the project root.
 
 ```bash
-./gradlew :shared:jvmTest :core:logger:jvmTest :feature:settings:jvmTest :resources:jvmTest
-./gradlew :core:storage:datastore:jvmTest
+./gradlew jvmTest
+./gradlew :shared:iosSimulatorArm64Test  # Requires an Apple silicon Mac with an iOS Simulator
 ./gradlew :core:storage:js:jsBrowserTest  # Requires Chrome or CHROME_BIN
 ```
+
+Gradle selects `jvmTest` in every subproject that defines it. New KMP modules with a
+`jvm()` target join the suite automatically. The navigation tests in `shared/src/commonTest`
+run on both the JVM and the iOS Simulator.
 
 The JVM tests use isolated temporary DataStore files to check migration, failure recovery, selection,
 restoration across sessions and the return to system defaults. The resource test loads translations
@@ -477,10 +481,10 @@ multiple merge bases and an empty diff all select the full suite.
 | --- | --- |
 | `changes` | Selects checks from the complete PR diff |
 | `project-init` | Generator tests and offline tests for check selection, PR reports and preview handling |
-| `unit-tests` | `:core:logger:jvmTest :feature:settings:jvmTest :resources:jvmTest :core:storage:datastore:jvmTest` without screenshot rendering |
-| `screenshots` | Full Roborazzi verification and the `screenshots` report, including on failure |
+| `unit-tests` | `./gradlew jvmTest -x :shared:jvmTest` runs the other modules' JVM tests without rendering screenshots |
+| `screenshots` | Runs the full `:shared:jvmTest` suite through Roborazzi and uploads the `screenshots` report even on failure |
 | `build-android` | `:androidApp:assembleDebug` and the `debug-apk-pr-<number>` artifact |
-| `build-ios` | Unsigned Debug build of the SwiftUI app and Kotlin framework for the iOS Simulator |
+| `build-ios` | `:shared:iosSimulatorArm64Test` followed by an unsigned Debug build of the SwiftUI app and Kotlin framework for the iOS Simulator |
 | `build-jvm` | `:desktopApp:jar`, including the Desktop entry point |
 | `test-js` | `:core:storage:js:jsBrowserTest` in headless Chrome |
 | `build-js` | `:webApp:jsBrowserDistribution` and the `web-pr-<number>` static site without source maps |
