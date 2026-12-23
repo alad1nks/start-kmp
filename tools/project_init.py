@@ -87,7 +87,7 @@ def source_patterns(project):
                 "gradle/gradle-daemon-jvm.properties", "gradle/libs.versions.toml",
                 "gradle/wrapper/gradle-wrapper.jar", "gradle/wrapper/gradle-wrapper.properties",
                 "settings.gradle.kts", "build.gradle.kts", ".github/workflows/pr-checks.yml",
-                ".github/dependabot.yml", f"{RESOURCES}/values/languages.xml")
+                ".github/ci/affected_checks.py", ".github/dependabot.yml", f"{RESOURCES}/values/languages.xml")
     sources = {"androidApp": ["main", "debug"], "desktopApp": ["main"], "webApp": ["webMain"],
                "core/storage/js": ["jsMain", "jsTest"]}
     targets = [TARGETS[p] + "Main" for p in project.platforms]
@@ -178,7 +178,7 @@ def catalog(text, project):
 
 
 def checks(text, project):
-    jobs = {"build-" + TARGETS[p] for p in project.platforms} | {"lint"}
+    jobs = {"build-" + TARGETS[p] for p in project.platforms} | {"changes", "lint"}
     if "desktop" in project.platforms:
         jobs.update(("screenshots", "unit-tests"))
     if "web" in project.platforms:
@@ -189,6 +189,7 @@ def checks(text, project):
     selected = [name for name in by_id if name in jobs]
     if jobs.difference(selected) or "pr-ready" not in by_id:
         raise ValueError("Missing PR check in template")
+    by_id["changes"] = by_id["changes"].replace(" ".join(TARGETS), " ".join(project.platforms))
     ready, count = re.subn(r"^    needs: \[.*\]$", f"    needs: [{', '.join(selected)}]",
                            by_id["pr-ready"], flags=re.M)
     if count != 1:
@@ -305,8 +306,11 @@ def readme(project):
             f"Navigation routes are `home`, `settings` and `settings/about`. Use `{project.package}://settings` "
             "on mobile or as a Desktop launch argument and `#/settings` on Web.\n\n"
             "Use JDK 21 and run `./gradlew ktlintCheck` from the project root. "
-            "Dependabot checks Gradle and Actions weekly. The final `pr-ready` check requires "
-            "every PR job for the selected platforms and lint to pass.\n\n"
+            "Dependabot checks Gradle and Actions weekly.\n\n"
+            "PR checks always run `changes`. Documentation alone can skip builds and tests. "
+            "App changes run common checks and the affected platforms. Shared, Gradle, CI and "
+            "unrecognized changes run all enabled checks. The final `pr-ready` check accepts "
+            "only skips allowed by `.github/ci/affected_checks.py`.\n\n"
             "Koin provides a silent `Logger` from `:core:logger`. In `CommonModules.kt`, pass "
             "`isDebug = true` only for local debug builds. Release logging requires an explicit "
             "`releaseMinLevel`. Keep sensitive data out of messages and exceptions.\n\n" +
