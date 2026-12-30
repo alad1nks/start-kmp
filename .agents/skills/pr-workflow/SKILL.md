@@ -1,42 +1,26 @@
 ---
 name: pr-workflow
-description: Start new tasks in start-kmp from the latest main branch and prepare pull requests for completed changes. Use when starting a new task that modifies files or when asked to create a PR; continue existing tasks on their working branch.
+description: Prepare a new task branch in start-kmp, continue work or prepare an authorized pull request.
 ---
 
 # Branch and PR workflow
 
-## Starting a new task
+Subagents stay on the assigned branch and leave Git state to the lead. A read-only review
+requires no branch change. For edits, the lead checks `git status --short --branch` first.
 
-Before changing files, check `git status --short --branch` and the current branch.
-This repository uses `main` as its default branch and `origin` as its remote.
-
-With a clean working tree, switch to the main branch and pull updates:
-
-```bash
-git switch main
-git pull --ff-only origin main
-```
-
-Only after a successful update, create a separate working branch named for the task.
-If switching branches or updating with fast-forward fails, investigate the cause. Do not discard local commits
-or replace `--ff-only` with a forced update or an automatic merge.
-
-If there are uncommitted changes, first determine whether they belong to the current task.
-Preserve them: do not automatically use `reset --hard`, `clean`, `stash`, or discard files.
-If the ownership of the changes is unclear, ask the user how to proceed.
-
-## Continuing a task and creating a PR
-
-Continue an existing task on its working branch. A request to create a PR after completing changes
-is not a new task: do not switch to `main` over the prepared work.
-If changes were already made on `main`, move them to a new working branch with `git switch -c`.
-
-Before committing, review the diff and run checks appropriate to the changes.
-Include only files belonging to the task in the commit. Before publishing, fetch the latest base with
-`git fetch origin main` and review the diff against `origin/main`.
-
-Create a PR only when the user requests it or has already authorized it for the current task.
-Push the working branch to `origin` and open a PR targeting `main`. Describe the resulting changes,
-checks performed, and limitations. When using `gh` with a multiline description,
-use `--body-file`. Verify that the PR uses the intended branch and contains only the task's changes;
-return its link to the user. Do not merge the PR without a separate instruction.
+1. Continue an existing task on its working branch, including when asked to open its PR.
+   If task edits already exist on main, preserve them with `git switch -c <task>`.
+   Protect unrelated work. Resolve uncertain ownership before switching. Never discard,
+   stash or overwrite edits automatically.
+2. For a new task in a clean tree, run `git switch main`, then `git pull --ff-only origin main`.
+   Only after both succeed, run `git switch -c <task>`. Investigate divergence without forcing an update.
+3. Review the combined diff, including new files. Run
+   [applicable checks](../../../AGENTS.md). Stage only task files, inspect `git diff --cached`
+   and `git diff --cached --check` before committing.
+4. Before authorized publication, fetch with `git fetch origin main` and review
+   `git diff origin/main...HEAD` alongside any remaining local edits. For intentional UI
+   changes follow [screenshot-workflow](../screenshot-workflow/SKILL.md) before opening the PR.
+5. Push and open a PR only when authorized. Target main, describe changes, checks and gaps,
+   and use `gh pr create --body-file` for multiline text. Verify the base, head, files and
+   `pr-ready` status. Return the URL or report the local branch and unpublished state.
+   Merging requires separate authorization.

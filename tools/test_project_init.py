@@ -13,12 +13,25 @@ import textwrap
 import unittest
 import xml.etree.ElementTree as ET
 from pathlib import Path
+from urllib.parse import unquote, urlsplit
+
+if sys.version_info >= (3, 11):
+    import tomllib
 
 ROOT = Path(__file__).resolve().parents[1]
 APP = 'Дала & "Tea" $5'
 OPTIONS = ["--non-interactive", "--app-name", APP, "--project-name", "Dala-App", "--package", "kz.example.dala"]
 PLATFORMS = {"android": "android", "ios": "ios", "desktop": "jvm", "web": "js"}
 RESOURCES = Path("resources/src/commonMain/composeResources")
+CATALOGS = ((RESOURCES, "strings.xml"), ("androidApp/src/debug/res", "catalog.xml"))
+LANGUAGES = {"en": "English", "ru": "Russian", "kk": "Kazakh"}
+ROLES = {"explorer", "reviewer", "verifier"}
+PLATFORM_TERMS = {
+    "android": r"Android\b|androidApp|androidMain|assembleDebug|\bAGP\b|build-android",
+    "ios": r"\biOS\b|iosApp|iosMain|iosSimulator|Xcode|build-ios",
+    "desktop": r"Desktop|jvm(?:Main|Test)|build-jvm|unit-tests|screenshot|roborazzi",
+    "web": r"\bWeb\b|webApp|webMain|js(?:Main|Test|Browser)|localStorage|build-js|test-js|pr-results",
+}
 
 
 def check_jobs(workflow):
@@ -107,11 +120,136 @@ class SetupTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0 if success else 2, result.stdout + result.stderr)
         return result.stdout
 
+    def check_links(self, root, source, text):
+        root = root.resolve()
+        for link in re.findall(r"\]\(([^)\s]+)\)", text):
+            url = urlsplit(link)
+            if url.scheme in ("https", "http"):
+                continue
+            target = (source.parent / unquote(url.path) if url.path else source).resolve()
+            self.assertTrue(target.is_relative_to(root) and target.exists(), f"{source}: {link}")
+            if url.fragment and target.suffix == ".md":
+                headings = re.findall(r"^#+ (.+)$", target.read_text(), re.M)
+                anchors = {re.sub(r"[^\w -]", "", h.lower()).replace(" ", "-") for h in headings}
+                self.assertIn(unquote(url.fragment), anchors, f"{source}: {link}")
+
+    def check_instructions(self, root, platforms, languages=LANGUAGES):
+        template = root == self.template
+        skills = {"pr-workflow", "template-maintenance"} if template else set()
+        if "desktop" in platforms:
+            skills.add("screenshot-workflow")
+        expected = {"docs/architecture.md", "docs/settings.md"}
+        expected.update(f".agents/skills/{name}/SKILL.md" for name in skills)
+        expected.update(f".codex/agents/{name}.toml" for name in ROLES)
+        actual = {p.relative_to(root).as_posix() for folder in (".agents", ".codex", "docs")
+                  for p in (root / folder).rglob("*") if p.is_file()}
+        if template:
+            self.assertFalse(expected - actual, f"Missing template instructions: {expected - actual}")
+            self.assertEqual({p.parent.name for p in (root / ".agents/skills").glob("*/SKILL.md")}, skills)
+        else:
+            self.assertEqual(actual, expected)
+            self.assertEqual((root / ".agents").exists(), "desktop" in platforms)
+        for path in sorted(expected | {"README.md", "AGENTS.md"}):
+            source = root / path
+            text = source.read_text()
+            if source.suffix == ".md":
+                self.check_links(root, source, text)
+            if source.name == "SKILL.md":
+                # The project uses a two-field YAML header with plain, single-line scalars.
+                header = re.match(r"^---\nname: ([a-z0-9-]+)\ndescription: ([A-Za-z][^\n]*)\n---\n", text)
+                self.assertIsNotNone(header, path)
+                self.assertEqual(header[1], source.parent.name)
+                self.assertNotRegex(header[2], r":(?:\s|$)|\s#|[<>]")
+                self.assertTrue(text[header.end():].strip(), path)
+            if source.suffix == ".toml" and sys.version_info >= (3, 11):
+                role = tomllib.loads(text)
+                self.assertEqual(role["name"], source.stem)
+                for key in ("description", "developer_instructions"):
+                    self.assertTrue(role[key].strip(), path)
+                self.assertNotIn("model", role)
+                self.assertNotIn("sandbox_mode", role)
+                self.assertNotIn("approval_policy", role)
+            if source.suffix == ".toml" and not template:
+                self.assertEqual(source.read_bytes(), (self.template / path).read_bytes(), path)
+            if template:
+                continue
+            self.assertNotRegex(text, r"(?i)<!-- (?:if|endif)|start-?kmp|alad1nks|setup\.sh|project[_-]init|"
+                                      r"pr-workflow|template-maintenance|unittest discover -s tools|"
+                                      r"project\.modules|source_patterns|PREFERENCE_KEYS", path)
+            prose = re.sub(r"https?://\S+", "", text)
+            for platform in PLATFORMS.keys() - set(platforms):
+                self.assertNotRegex(prose, "(?i)" + PLATFORM_TERMS[platform], path)
+            if set(platforms) == {"web"}:
+                self.assertNotRegex(prose, r"(?i)DataStore", path)
+            for code in LANGUAGES.keys() - set(languages):
+                self.assertNotRegex(prose, rf"(?i)\b{code}\b|language_{code}\b|\b{LANGUAGES[code]}\b", path)
+        if not template:
+            readme = (root / "README.md").read_text()
+            self.assertIn("AGENTS.md", readme)
+            self.assertEqual(".agents/skills/screenshot-workflow/SKILL.md" in readme, "desktop" in platforms)
+            self.assertIn("Enabled languages are " + ", ".join(languages) + ".", readme)
+
+    def test_template_instructions(self):
+        self.check_instructions(self.template, PLATFORMS)
+
+    def test_invalid_instruction_blocks_fail_before_writing(self):
+        source = self.template / "AGENTS.md"
+        original = source.read_text()
+        self.addCleanup(source.write_text, original)
+        target = self.work / "invalid-instructions"
+        for block in ("<!-- if unknown -->\n<!-- endif -->", "<!-- endif -->", "<!-- if web -->",
+                      "<!-- if web -->\n<!-- if desktop -->\n<!-- endif -->\n<!-- endif -->"):
+            with self.subTest(block=block):
+                source.write_text(original + "\n" + block + "\n")
+                self.setup_project(*OPTIONS, "--output", target, success=False)
+                self.assertFalse(target.exists())
+
+    def test_full_project_includes_modules_sources_and_namespaced_keys(self):
+        out = self.work / "full"
+        self.setup_project(*OPTIONS, "--output", out)
+        modules = {p.parent.relative_to(self.template).as_posix() for p in self.template.rglob("build.gradle.kts")
+                   if p.parent != self.template}
+        for root in (self.template, out):
+            includes = re.findall(r'^include\(":(.+)"\)$', (root / "settings.gradle.kts").read_text(), re.M)
+            self.assertCountEqual([name.replace(":", "/") for name in includes], modules)
+            for module in modules:
+                self.assertTrue((root / module / "build.gradle.kts").is_file(), module)
+        sources = {p.relative_to(self.template).as_posix() for p in self.template.rglob("*.kt")}
+        self.assertEqual({p.relative_to(out).as_posix() for p in out.rglob("*.kt")},
+                         {p.replace("com/alad1nks/startkmp/", "kz/example/dala/") for p in sources})
+
+        def keys(root):
+            source = next((root / "core/storage/common").rglob("StorageImpl.kt")).read_text()
+            block = re.search(r"^object SettingsKeys \{(.*?)^\}", source, re.M | re.S)
+            self.assertIsNotNone(block)
+            body = re.sub(r"/\*.*?\*/", "", block[1], flags=re.S)
+            constants = re.findall(r'^\s*const\s+val\s+(\w+)\s*(?::\s*String\s*)?=\s*"([^"]+)"', body, re.M)
+            self.assertTrue(constants)
+            self.assertEqual(len(constants), len(re.findall(r"^\s*const\s+val\b", body, re.M)))
+            return dict(constants)
+
+        self.assertEqual(keys(out), {name: "kz.example.dala." + value for name, value in keys(self.template).items()})
+
+    def test_translation_keys_match_within_each_catalog(self):
+        for folder, filename in CATALOGS:
+            catalogs = {p.parent.name: p for p in (self.template / folder).glob("values*/" + filename)}
+            self.assertEqual(set(catalogs), {"values" if c == "en" else "values-" + c for c in LANGUAGES})
+            keys = {item.attrib["name"] for item in ET.parse(catalogs["values"]).findall("string")}
+            self.assertTrue(keys)
+            for path in catalogs.values():
+                self.assertCountEqual([item.attrib["name"] for item in ET.parse(path).findall("string")],
+                                      keys, str(path))
+
     def test_interactive_defaults_and_identifiers(self):
+        for path in (".codex/config.toml", ".agents/skills/screenshot-workflow/local.md", "docs/private.md"):
+            extra = self.template / path
+            extra.write_text("local only")
+            self.addCleanup(extra.unlink)
         before = {p: p.read_bytes() for p in self.template.rglob("*") if p.is_file()}
         self.setup_project(answers=f"{APP}\nDala-App\nkz.example.dala\n\n\n")
         self.assertEqual(before, {p: p.read_bytes() for p in self.template.rglob("*") if p.is_file()})
         out = self.work / "Dala-App"
+        self.check_instructions(out, PLATFORMS)
         for path in (".git", "local.properties", "release-key.jks", ".env", "setup.sh", "tools", ".github/scripts"):
             self.assertFalse((out / path).exists())
         self.assertTrue((out / "gradlew").stat().st_mode & 0o111)
@@ -152,6 +290,7 @@ class SetupTest(unittest.TestCase):
                 with self.subTest(platforms=platforms):
                     out = self.work / "-".join(platforms)
                     self.setup_project(*OPTIONS, "--platforms", ",".join(platforms), "--output", out)
+                    self.check_instructions(out, platforms)
                     settings = (out / "settings.gradle.kts").read_text()
                     scripts = "\n".join(p.read_text() for p in out.rglob("build.gradle.kts"))
                     ci = (out / ".github/workflows/pr-checks.yml").read_text()
@@ -244,8 +383,22 @@ class SetupTest(unittest.TestCase):
                     self.assertIn("# Logging", agents)
                     self.assertIn("`:core:logger`", agents)
                     self.assertIn("Koin", agents)
+                    for rule in ("platform log sinks", "release logging disabled", "Only the lead manages",
+                                 "explorer.toml", "verifier.toml", "reviewer.toml"):
+                        self.assertIn(rule, agents)
+                    for platform, task in (("android", ":androidApp:assembleDebug"),
+                                           ("ios", ":shared:iosSimulatorArm64Test"),
+                                           ("desktop", ":desktopApp:jar"),
+                                           ("web", ":webApp:jsBrowserDistribution"),
+                                           ("web", ":core:storage:js:jsBrowserTest")):
+                        self.assertEqual(task in agents, platform in platforms, task)
                     if "desktop" in platforms:
-                        self.assertEqual(agents, (self.template / "AGENTS.md").read_text())
+                        self.assertIn("screenshot-workflow", agents)
+                        self.assertIn("Never set `GITHUB_ACTIONS` locally", agents)
+                        self.assertIn("run Roborazzi locally", agents)
+                        self.assertIn("edit PNGs by hand", agents)
+                        self.assertIn("./gradlew :shared:jvmTest detekt", agents)
+                        self.assertIn("./gradlew jvmTest detekt", agents)
                     else:
                         self.assertNotRegex(agents, r"(?i)screenshot|roborazzi|jvmTest")
                     self.assertEqual("verifyRoborazziJvm" in ci, "desktop" in platforms)
@@ -254,18 +407,26 @@ class SetupTest(unittest.TestCase):
     def test_languages_and_fallback(self):
         for codes in ("KK", "kk,RU", "en,kk", "ru", "EN", "ru,en", "kk,en,ru"):
             out = self.work / codes
-            self.setup_project(*OPTIONS, "--languages", codes, "--platforms", "iOS, Web", "--output", out)
+            self.setup_project(*OPTIONS, "--languages", codes, "--platforms", "Android, iOS, Web", "--output", out)
             language = next(out.rglob("Language.kt")).read_text()
             self.assertIn("SYSTEM(null)", language)
-            selected = [code for code in ("en", "ru", "kk") if code in codes.lower().split(",")]
+            selected = [code for code in LANGUAGES if code in codes.lower().split(",")]
+            self.check_instructions(out, ("android", "ios", "web"), selected)
             self.assertEqual(set(re.findall(r'\("(\w+)"\)', language)), set(selected))
             expected = {"values"} | {"values-" + code for code in selected[1:]}
-            self.assertEqual({p.name for p in (out / RESOURCES).iterdir()}, expected)
+            for folder, filename in CATALOGS:
+                self.assertEqual({p.name for p in (out / folder).iterdir()}, expected)
+                for code in selected:
+                    source = "values" if code == "en" else "values-" + code
+                    target = "values" if code == selected[0] else "values-" + code
+                    self.assertEqual((out / folder / target / filename).read_text(),
+                                     (self.template / folder / source / filename).read_text())
             picker = next(out.rglob("SettingsScreen.kt")).read_text()
             labels = (out / RESOURCES / "values/languages.xml").read_text()
             mapping = (out / "resources/build.gradle.kts").read_text()
             self.assertIn(f'"{selected[0]}" to "values"', mapping)
-            for code in ("en", "ru", "kk"):
+            self.assertIn(f'"{selected[0]}_$key"', next(out.rglob("AppResource.kt")).read_text())
+            for code in LANGUAGES:
                 self.assertEqual(f"Res.string.language_{code}" in picker, code in selected)
                 self.assertEqual(f'language_{code}' in labels, code in selected)
                 self.assertEqual(f'"{code}" to "values' in mapping, code in selected)
@@ -285,6 +446,7 @@ class SetupTest(unittest.TestCase):
     def test_desktop_subset_uses_its_own_screenshot_references(self):
         out = self.work / "desktop-kk"
         self.setup_project(*OPTIONS, "--platforms", "desktop", "--languages", "kk", "--output", out)
+        self.check_instructions(out, ("desktop",), ("kk",))
         suite = next(out.rglob("AppScreenshotTest.kt")).read_text()
         self.assertIn('systemLanguage = "kk"', suite)
         self.assertIn('fun homeCompact()', suite)
@@ -299,6 +461,7 @@ class SetupTest(unittest.TestCase):
         self.assertIn('localized("kk")', resources)
         self.assertFalse(list((out / "shared/src/jvmTest").rglob("*.png")))
         self.assertIn("Generate screenshots", (out / "README.md").read_text())
+        self.assertIn("default branch", (out / ".agents/skills/screenshot-workflow/SKILL.md").read_text())
 
     def test_preview_validation_and_output_protection(self):
         out = self.work / "preview"
