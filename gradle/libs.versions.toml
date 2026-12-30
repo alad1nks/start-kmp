@@ -15,7 +15,7 @@ kotlinx-coroutines = "1.11.0"
 material3 = "1.13.0"
 navigation3 = "1.2.0"
 materialIcons = "1.7.3"
-roborazzi = "1.82.0"
+roborazzi = "1.84.0"
 
 [libraries]
 detekt-ktlint = { module = "dev.detekt:detekt-rules-ktlint-wrapper", version.ref = "detekt" }
