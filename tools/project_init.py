@@ -12,7 +12,6 @@ OLD_NAMES = re.compile(r"start-?kmp|alad1nks", re.I)
 TARGETS = {"android": "android", "ios": "ios", "desktop": "jvm", "web": "js"}
 LANGUAGES = ("en", "ru", "kk")
 RESOURCES = "resources/src/commonMain/composeResources"
-APP_SKILLS = ("add-feature", "add-setting", "add-language", "code-review", "dependency-update")
 APP_AGENTS = ("explorer", "reviewer", "verifier")
 PREFERENCE_KEYS = ("dark_theme", "language")
 KEYWORDS = set("""
@@ -87,8 +86,6 @@ def configure(args):
 def source_patterns(project):
     """Only take explicit project inputs, never a recursive copy of the checkout."""
     yield from ("docs/architecture.md", "docs/settings.md")
-    for skill in APP_SKILLS:
-        yield f".agents/skills/{skill}/SKILL.md"
     for agent in APP_AGENTS:
         yield f".codex/agents/{agent}.toml"
     yield from ("AGENTS.md", ".editorconfig", ".gitignore", "gradlew", "gradlew.bat", "gradle.properties",
@@ -319,7 +316,8 @@ def readme(project):
                "Run `./gradlew :shared:iosSimulatorArm64Test` on an Apple silicon Mac with an iOS Simulator.",
         "desktop": "Desktop — run `./gradlew :desktopApp:run`. Run `./gradlew jvmTest` locally. "
                    "PR checks run `./gradlew jvmTest -x :shared:jvmTest` because the screenshots job runs the shared suite. "
-                   "Render screenshots only in GitHub Actions (see AGENTS.md).",
+                   "Render screenshots only in GitHub Actions following the "
+                   "[screenshot workflow](.agents/skills/screenshot-workflow/SKILL.md).",
         "web": "Web — run `./gradlew :webApp:jsBrowserDevelopmentRun`. "
                "For public PR previews, create a dedicated Netlify site and restrict the GitHub environment "
                "`pr-previews` to the default branch. Set environment variable `NETLIFY_SITE_ID` and secret "
@@ -337,7 +335,7 @@ def readme(project):
                                     "to record references for the selected languages.")
     return (f"# {project.name}\n\nBase package `{project.package}`. "
             f"Enabled languages are {', '.join(project.languages)}. The default values directory uses {project.languages[0]}.\n\n"
-            "Start with [AGENTS.md](AGENTS.md) for checks, [Skills](.agents/skills) and "
+            "Start with [AGENTS.md](AGENTS.md) for checks and "
             "[agent roles](.codex/agents). Codex loads project settings only in "
             "[trusted projects](https://developers.openai.com/codex/config-basic/). "
             "Review the role files before deciding whether to trust this project.\n\n"

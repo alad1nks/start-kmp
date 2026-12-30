@@ -1,7 +1,7 @@
 # Working in this project
 
 Read the [architecture and navigation map](docs/architecture.md) and follow [Settings](docs/settings.md)
-from UI to persistence. Use the relevant [Skill](.agents/skills) for repeatable work.
+from UI to persistence.
 
 - Model screens and ViewModels on `:feature:settings`. Keep shared controls and tokens in
   `:core:designsystem`. Wire Koin through `CommonModules` and `PlatformModules` in `:shared`.

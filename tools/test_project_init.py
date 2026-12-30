@@ -25,7 +25,6 @@ PLATFORMS = {"android": "android", "ios": "ios", "desktop": "jvm", "web": "js"}
 RESOURCES = Path("resources/src/commonMain/composeResources")
 CATALOGS = ((RESOURCES, "strings.xml"), ("androidApp/src/debug/res", "catalog.xml"))
 LANGUAGES = {"en": "English", "ru": "Russian", "kk": "Kazakh"}
-SKILLS = {"add-feature", "add-setting", "add-language", "code-review", "dependency-update"}
 ROLES = {"explorer", "reviewer", "verifier"}
 PLATFORM_TERMS = {
     "android": r"Android\b|androidApp|androidMain|assembleDebug|\bAGP\b|build-android",
@@ -136,9 +135,7 @@ class SetupTest(unittest.TestCase):
 
     def check_instructions(self, root, platforms, languages=LANGUAGES):
         template = root == self.template
-        skills = SKILLS.copy()
-        if template:
-            skills.update(("pr-workflow", "template-maintenance"))
+        skills = {"pr-workflow", "template-maintenance"} if template else set()
         if "desktop" in platforms:
             skills.add("screenshot-workflow")
         expected = {"docs/architecture.md", "docs/settings.md"}
@@ -148,8 +145,10 @@ class SetupTest(unittest.TestCase):
                   for p in (root / folder).rglob("*") if p.is_file()}
         if template:
             self.assertFalse(expected - actual, f"Missing template instructions: {expected - actual}")
+            self.assertEqual({p.parent.name for p in (root / ".agents/skills").glob("*/SKILL.md")}, skills)
         else:
             self.assertEqual(actual, expected)
+            self.assertEqual((root / ".agents").exists(), "desktop" in platforms)
         for path in sorted(expected | {"README.md", "AGENTS.md"}):
             source = root / path
             text = source.read_text()
@@ -187,7 +186,7 @@ class SetupTest(unittest.TestCase):
         if not template:
             readme = (root / "README.md").read_text()
             self.assertIn("AGENTS.md", readme)
-            self.assertIn(".agents/skills", readme)
+            self.assertEqual(".agents/skills/screenshot-workflow/SKILL.md" in readme, "desktop" in platforms)
             self.assertIn("Enabled languages are " + ", ".join(languages) + ".", readme)
 
     def test_template_instructions(self):
@@ -242,7 +241,7 @@ class SetupTest(unittest.TestCase):
                                       keys, str(path))
 
     def test_interactive_defaults_and_identifiers(self):
-        for path in (".codex/config.toml", ".agents/skills/add-setting/local.md", "docs/private.md"):
+        for path in (".codex/config.toml", ".agents/skills/screenshot-workflow/local.md", "docs/private.md"):
             extra = self.template / path
             extra.write_text("local only")
             self.addCleanup(extra.unlink)

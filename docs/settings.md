@@ -34,6 +34,11 @@ looks up a language-prefixed resource, then the default language variant, then t
 [prepareLocalizedResources](../resources/build.gradle.kts) generates those variants from each
 `strings.xml`. The unqualified `values/` directory supplies the default. Keep its code aligned
 with the fallback in `AppResource.kt`. Language names in `values/languages.xml` use the original resource.
+Keep translation keys identical across locales and align `Language` with the picker in `SettingsScreen`.
+<!-- if template -->
+The generator derives the default from the first enabled code in `LANGUAGES` order.
+It also sets the iOS regions and bundle localizations, Android catalog fallback and Web page language.
+<!-- endif -->
 
 ## Backends
 
@@ -70,6 +75,3 @@ defaults. Writes update the tab's in-memory state first. If access is blocked or
 changes remain visible without a save error but may be lost on reload. The next change attempts
 persistence again. Other tabs re-read current values on storage events, including clears.
 <!-- endif -->
-
-Use [add-setting](../.agents/skills/add-setting/SKILL.md) for changes to this flow and
-[add-language](../.agents/skills/add-language/SKILL.md) for locale coverage.

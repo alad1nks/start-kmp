@@ -139,9 +139,9 @@ for leftover `startkmp`, `start-kmp` and `alad1nks` identifiers before writing.
 ## Maintaining the template
 
 Start with [AGENTS.md](AGENTS.md). Use [template-maintenance](.agents/skills/template-maintenance/SKILL.md)
-for changes to the generator or its inputs. Keep conventions in one place. The same
-[architecture](docs/architecture.md), [Settings walkthrough](docs/settings.md) and application
-[Skills](.agents/skills) travel with the code.
+for changes to the generator or its inputs. Every app includes the [architecture map](docs/architecture.md),
+[Settings walkthrough](docs/settings.md) and [agent roles](.codex/agents). Only Desktop apps
+include a skill, [screenshot-workflow](.agents/skills/screenshot-workflow/SKILL.md).
 
 [setup.sh](setup.sh) runs [project_init.py](tools/project_init.py). Follow an input through these steps.
 
@@ -234,9 +234,6 @@ See the [module map](docs/architecture.md) for entry points, dependencies, Koin 
 [Navigation 3](docs/architecture.md#navigation). The [Settings walkthrough](docs/settings.md)
 traces a theme change through the ViewModel, domain, repository and storage. It covers language
 fallback, backend selection, migration and failure recovery.
-
-For implementation steps see [add-feature](.agents/skills/add-feature/SKILL.md),
-[add-setting](.agents/skills/add-setting/SKILL.md) and [add-language](.agents/skills/add-language/SKILL.md).
 
 ### Logging
 

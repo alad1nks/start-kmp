@@ -21,7 +21,7 @@ Start with [settings.gradle.kts](../settings.gradle.kts) for module names and ea
 [CommonModules](../shared/src/commonMain/kotlin/com/alad1nks/startkmp/di/CommonModules.kt) registers
 shared definitions. Each platform implements [PlatformModules](../shared/src/commonMain/kotlin/com/alad1nks/startkmp/di/PlatformModules.kt)
 in its own source set and supplies a concrete `AppPreferences`. Keep platform dependencies there.
-Follow [add-feature](../.agents/skills/add-feature/SKILL.md) when extending this graph.
+Model new features on [feature/settings](../feature/settings/build.gradle.kts) and connect them from `:shared`.
 
 ### What checks enforce
 
@@ -32,7 +32,7 @@ on domain. Storage cannot depend on data or domain.
 This covers KMP `*Main*` configurations. Integration tests can use concrete implementations.
 
 [Detekt](../config/detekt/detekt.yml) rejects explicit imports of the listed logging APIs
-outside platform sinks. During [review](../.agents/skills/code-review/SKILL.md), check implicit
+outside platform sinks. During review, check implicit
 calls like `println`, fully qualified calls, sensitive payloads and release settings.
 Check transitive dependencies and Koin resolution at startup as well. See the
 [PR jobs](../.github/workflows/pr-checks.yml) for build and test commands and `pr-ready` for their verdict.

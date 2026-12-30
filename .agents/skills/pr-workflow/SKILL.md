@@ -14,7 +14,7 @@ requires no branch change. For edits, the lead checks `git status --short --bran
    stash or overwrite edits automatically.
 2. For a new task in a clean tree, run `git switch main`, then `git pull --ff-only origin main`.
    Only after both succeed, run `git switch -c <task>`. Investigate divergence without forcing an update.
-3. Review the [combined change](../code-review/SKILL.md), including new files. Run
+3. Review the combined diff, including new files. Run
    [applicable checks](../../../AGENTS.md). Stage only task files, inspect `git diff --cached`
    and `git diff --cached --check` before committing.
 4. Before authorized publication, fetch with `git fetch origin main` and review
