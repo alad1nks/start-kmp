@@ -8,6 +8,16 @@ naming:
     active: false
 
 style:
+  ForbiddenImport:
+    active: true
+    includes: ['**/src/**/*.kt']
+    excludes: ['**/core/logger/src/*Main/kotlin/**/PlatformLogSink.*.kt']
+    forbiddenImports:
+      - 'android.util.Log'
+      - 'android.util.Log.*'
+      - 'platform.Foundation.NSLog'
+      - 'kotlin.io.println'
+      - 'kotlin.js.console'
   # Compose layouts and drawing code use inline dimensions and proportions.
   MagicNumber:
     active: false

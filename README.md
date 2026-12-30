@@ -14,7 +14,7 @@ Run [setup.sh](#creating-your-own-project) to generate an independent app with a
 - An About section with the app version and platform.
 - A Gradle version catalog and Detekt with the official ktlint wrapper.
 
-Home opens first on all platforms. [Navigation](#navigation) connects it to Settings and handles deep links.
+Home opens first on all platforms. [Navigation](docs/architecture.md#navigation) connects it to Settings and handles deep links.
 The template does not include a network layer or a database.
 The sections below the setup guide describe the full template checkout.
 
@@ -136,8 +136,33 @@ for leftover `startkmp`, `start-kmp` and `alad1nks` identifiers before writing.
   Run it before customizing them. Set signing credentials, versions, icons and release automation
   yourself. Module names, the `Shared` framework and the `webApp.js` entry point stay unchanged.
 
-To test the generator from a Git checkout, run `python3 -m unittest discover -s tools`.
-The tests use temporary copies under `build/` and check every nonempty platform combination.
+## Maintaining the template
+
+Start with [AGENTS.md](AGENTS.md). Use [template-maintenance](.agents/skills/template-maintenance/SKILL.md)
+for changes to the generator or its inputs. Keep conventions in one place. The same
+[architecture](docs/architecture.md), [Settings walkthrough](docs/settings.md) and application
+[Skills](.agents/skills) travel with the code.
+
+[setup.sh](setup.sh) runs [project_init.py](tools/project_init.py). Follow an input through these steps.
+
+1. Register Gradle projects in [settings.gradle.kts](settings.gradle.kts) and `Project.modules`.
+   The latter selects modules for the requested platforms. iOS has an Xcode host outside Gradle.
+2. List build inputs, source sets, tests, resources and portable instructions in `source_patterns`.
+   Include specific paths for hidden directories. Keep local settings and template-only tools out.
+3. `plan` remaps paths and the default language folder. `render` rewrites text, including package
+   names, `PREFERENCE_KEYS`, Gradle targets, localized resources and the selected PR jobs.
+   In portable Markdown, wrap platform-specific lines between `<!-- if android ios -->` and
+   `<!-- endif -->` on their own lines. Any listed platform enables the block. Use
+   `<!-- if template -->` for maintenance steps. Keep blocks separate, without nesting.
+4. `readme` builds an independent README from the same selections. Check it alongside the
+   generated rules, links and workflows. A dry run performs the planning and validation steps.
+
+Run `python3 -m unittest discover -s tools` in a POSIX Git checkout (Python 3.11+ for TOML parsing).
+[Setup tests](tools/test_project_init.py) copy working files listed by `git ls-files` under `build/`.
+New untracked files can be missing even when running setup directly works. Include new inputs in
+the index before testing. The suite checks all 15 platform combinations, language subsets,
+module and source coverage, key prefixes, translation parity, instructions and CI selection.
+Build affected variants separately. Review runtime behavior and the accuracy of the guidance by hand.
 
 ## Running and building
 
@@ -205,92 +230,13 @@ These commands build the framework. Build the complete iOS application and distr
 
 ## Project structure
 
-| Module / directory | Purpose |
-| --- | --- |
-| [androidApp](androidApp) | Android application, `MainActivity`, manifest, and launcher resources |
-| [iosApp](iosApp) | Xcode project and SwiftUI wrapper around `MainViewController` |
-| [desktopApp](desktopApp) | JVM entry point, window, and installer configuration |
-| [webApp](webApp) | Browser entry point using `ComposeViewport`, HTML, and CSS |
-| [shared](shared) | Home, navigation, app-wide theme and language, Koin setup and platform adapters |
-| [feature/settings](feature/settings) | Material 3 settings UI, `SettingsState`, `SettingsViewModel` and `SettingsModule` |
-| [core/logger](core/logger) | Shared logger, log levels and platform console sinks |
-| [core/model](core/model) | Shared models, currently `Language` |
-| [core/domain](core/domain) | `GetDarkTheme`, `SetDarkTheme`, `GetLanguage`, `SetLanguage`, and their implementations |
-| [core/data](core/data) | `SettingsRepository`, mapping stored language codes to the model |
-| [core/storage/common](core/storage/common) | `AppPreferences` and `Storage` contracts, and the shared `StorageImpl` implementation |
-| [core/storage/datastore](core/storage/datastore) | DataStore Preferences for Android, iOS, and JVM |
-| [core/storage/js](core/storage/js) | `AppPreferences` implementation backed by browser `localStorage` |
-| [core/designsystem](core/designsystem) | `AppTheme`, spacing, typography, shapes and reusable Compose controls |
-| [resources](resources) | Compose Resources translations, `LocalAppLanguage` and `appString` |
+See the [module map](docs/architecture.md) for entry points, dependencies, Koin assembly and
+[Navigation 3](docs/architecture.md#navigation). The [Settings walkthrough](docs/settings.md)
+traces a theme change through the ViewModel, domain, repository and storage. It covers language
+fallback, backend selection, migration and failure recovery.
 
-Settings access flow:
-
-```text
-App → SettingsViewModel → GetDarkTheme / SetDarkTheme / GetLanguage / SetLanguage
-                           ↓
-                    SettingsRepository
-                           ↓
-                    Storage → AppPreferences
-                                  ├─ DataStore (Android / iOS / JVM)
-                                  └─ localStorage (JS)
-```
-
-`core/domain` depends on `core/data` and `core/model`; `core/data` depends on `core/model` and `core/storage/common`.
-The concrete storage implementation is connected through platform-specific dependencies in `shared`.
-
-Shared code lives in `src/commonMain`; platform code lives in `androidMain`, `iosMain`, `jvmMain`, and `jsMain`.
-The `webApp` entry point is in `webMain`, while the `desktopApp` entry point is in `main`.
-Platform differences use `expect`/`actual` declarations for `getPlatform`,
-`PlatformModules`, and the DataStore file path.
-
-`App()` creates a `KoinApplication` and loads `CommonModules + PlatformModules`.
-Common modules register the ViewModel, use cases, repository, `Logger` and `Storage`;
-platform modules register the `AppPreferences` implementation.
-
-### Navigation
-
-[Navigator](shared/src/commonMain/kotlin/com/alad1nks/startkmp/navigation/Navigator.kt)
-owns the selected route. Home is always the root. Settings adds one entry and takes a typed
-`Section` argument. About opens the same screen scrolled to its last section. Selecting Settings
-from About returns to Appearance. Repeated selections never grow the stack.
-[NavigationShell](shared/src/commonMain/kotlin/com/alad1nks/startkmp/ui/NavigationShell.kt)
-keeps one `NavDisplay` mounted and switches from a bottom bar to a rail at 600 dp of available width.
-
-The template accepts `com.alad1nks.startkmp://home`, `com.alad1nks.startkmp://settings` and
-`com.alad1nks.startkmp://settings/about`. Generated apps use their base package as the scheme.
-Native links must match exactly. Unknown links leave the current screen in place. These are custom
-schemes without domain verification. Web uses `#/home`, `#/settings` and `#/settings/about` so static
-hosts can serve the same page at any base path. Empty or unrecognized fragments open Home.
-
-| Target | Entry and back behavior | Restoration boundary |
-| --- | --- | --- |
-| Android | VIEW intent on launch or while active. System Back pops Settings. At Home the system takes over. | A `rememberSaveable` saver restores the route and argument when Android restores the activity. |
-| iOS | SwiftUI forwards `onOpenURL` to the window's navigator. The default Compose start-edge swipe drives `NavDisplay`. | SwiftUI state lives with the scene. A fresh process starts at Home unless linked. |
-| Desktop | Pass a URI as the first argument, e.g. `./gradlew :desktopApp:run --args=com.alad1nks.startkmp://settings/about`. Use Esc or Home to return. | State lives in the window. No OS URI registration or disk persistence of the route. |
-| Web | App selections push a history entry. Back, Forward and fragment edits restore the URL without pushing another entry. | Reload restores the URL. Browser Back on a directly loaded link can leave the site. |
-
-#### Design references
-
-The Android sample [Now in Android](https://github.com/android/nowinandroid/tree/2982e63cb691ad49cd009aab43dc206fee6699c2) separates
-[NavigationState.kt](https://github.com/android/nowinandroid/blob/2982e63cb691ad49cd009aab43dc206fee6699c2/core/navigation/src/main/kotlin/com/google/samples/apps/nowinandroid/core/navigation/NavigationState.kt) and [Navigator.kt](https://github.com/android/nowinandroid/blob/2982e63cb691ad49cd009aab43dc206fee6699c2/core/navigation/src/main/kotlin/com/google/samples/apps/nowinandroid/core/navigation/Navigator.kt).
-With just two screens we derive the stack from one saved path. This avoids separate child stacks
-and reflection-based serialization on JS and Native. The typed keys and entry bindings follow
-[TopicNavKey.kt](https://github.com/android/nowinandroid/blob/2982e63cb691ad49cd009aab43dc206fee6699c2/feature/topic/api/src/main/kotlin/com/google/samples/apps/nowinandroid/feature/topic/api/navigation/TopicNavKey.kt) and [TopicEntryProvider.kt](https://github.com/android/nowinandroid/blob/2982e63cb691ad49cd009aab43dc206fee6699c2/feature/topic/impl/src/main/kotlin/com/google/samples/apps/nowinandroid/feature/topic/impl/navigation/TopicEntryProvider.kt).
-The destination metadata and shared display follow [TopLevelNavItem.kt](https://github.com/android/nowinandroid/blob/2982e63cb691ad49cd009aab43dc206fee6699c2/app/src/main/kotlin/com/google/samples/apps/nowinandroid/navigation/TopLevelNavItem.kt) and [NiaApp.kt](https://github.com/android/nowinandroid/blob/2982e63cb691ad49cd009aab43dc206fee6699c2/app/src/main/kotlin/com/google/samples/apps/nowinandroid/ui/NiaApp.kt).
-Here both screens are destinations, and the shell uses Compose resources for all three languages.
-
-Both [Navigation 3](https://kotlinlang.org/docs/multiplatform/compose-navigation-3.html)
-and [Decompose](https://arkivanov.github.io/Decompose/) support all four targets. Navigation 3
-fits the existing Compose UI and app-scoped Settings ViewModel without introducing another
-component lifecycle. Decompose is worth considering when screens need independent business
-components or a native SwiftUI implementation.
-
-| Target | Navigation 3 in this project | Decompose alternative |
-| --- | --- | --- |
-| Android | Compose entries, saved route and system back via Navigation Event | Child Stack, StateKeeper and BackHandler |
-| iOS | Shared entries and Compose [edge gestures](https://kotlinlang.org/docs/multiplatform/whats-new-compose-110.html) | SwiftUI components or [Compose predictive back](https://arkivanov.github.io/Decompose/extensions/compose/) |
-| Desktop JVM | Window-scoped Compose state and keyboard back | Component context with desktop lifecycle integration |
-| Kotlin/JS | Small [History API adapter](shared/src/jsMain/kotlin/com/alad1nks/startkmp/navigation/BrowserNavigation.kt) | [Web Navigation](https://arkivanov.github.io/Decompose/navigation/web-navigation/) binds component navigation to history |
+For implementation steps see [add-feature](.agents/skills/add-feature/SKILL.md),
+[add-setting](.agents/skills/add-setting/SKILL.md) and [add-language](.agents/skills/add-language/SKILL.md).
 
 ### Logging
 
@@ -317,7 +263,6 @@ fun appLogger(isDebug: Boolean, extraSink: LogSink) =
     Logger(
         isDebug = isDebug,
         debugMinLevel = LogLevel.INFO,
-        releaseMinLevel = LogLevel.ERROR,
         sinks = listOf(platformLogSink(), extraSink),
     )
 ```
@@ -340,49 +285,10 @@ In shared screens, wrap components in `AppTheme` and use `MaterialTheme.typograp
 and `AppSpacing`. Pass translated labels and callbacks to the controls. Default actions and state labels
 follow `LocalAppLanguage`. The screen handles insets around `AppTopBar`.
 
-### Theme, language, and settings persistence
+### App version
 
-The app observes a single `SettingsViewModel` from `:feature:settings` and passes its state and callbacks
-to `SettingsScreen`. Theme and language changes apply at the app root. The screen scrolls, uses two
-columns on wide windows and stacks theme options when space or font size calls for it.
-
-The UI and domain use `ThemeMode.SYSTEM`, `LIGHT` and `DARK`. The `dark_theme` Boolean keeps its
-original meaning. Light writes `false`, dark writes `true` and
-system removes the key so the UI follows `isSystemInDarkTheme()`. The `language` key stores `en`,
-`ru`, `kk` or `system`. Unknown and missing codes also follow the system locale. English is the fallback.
 Android supplies the version from BuildConfig and iOS reads the bundle version. Desktop and Web use
 the default version in `App.kt` (1.0.0). Keep it aligned with the Desktop package version.
-
-| Platform | Settings location |
-| --- | --- |
-| Android | `filesDir/startkmp.preferences_pb` |
-| iOS | The application's Documents directory, `startkmp.preferences_pb` |
-| Desktop | `com.alad1nks.startkmp/startkmp.preferences_pb` under the user configuration directory |
-| Web | `localStorage` for the current origin, using the `dark_theme` and `language` keys |
-
-Desktop uses `~/Library/Application Support` on macOS, `%APPDATA%` on Windows and
-`$XDG_CONFIG_HOME` or `~/.config` on Linux. When the destination is missing, DataStore imports
-recognized settings from the user's old `java.io.tmpdir/startkmp.preferences_pb` file and leaves it intact.
-An existing destination takes precedence even after resetting settings.
-
-The UI starts with system defaults. DataStore retries read errors with backoff and replaces corrupt files
-with empty preferences. Failed writes leave the last confirmed choice visible. Select again to retry.
-Web keeps changes in memory if storage is blocked or full. Other tabs on the same origin pick up
-persisted changes through storage events. Generated apps prefix the keys with the package name.
-
-### Extending the template
-
-- Place screens and ViewModels in feature modules and connect them from `shared`. Keep common UI in `core/designsystem`.
-- Put models in `core/model`, use cases in `core/domain`, and data access in `core/data`.
-- For a new setting, extend `Storage`/`StorageImpl`, the repository, and the use cases.
-  If strings and Booleans are sufficient, `AppPreferences` already provides the required operations.
-- Register dependencies in the DI module for the relevant layer. Connect new Koin modules through
-  `CommonModules` or the platform's `PlatformModules`; include new Gradle modules in `settings.gradle.kts`.
-- Add strings to `resources/src/commonMain/composeResources/values/strings.xml`,
-  with translations in `values-ru` and `values-kk`. Use `appString(Res.string.settings)` for app-localized UI.
-  The `prepareLocalizedResources` task generates language-specific keys from these same files so a language
-  can be selected independently of the browser or process locale. For a new language, update the task's
-  language map, the `Language` enum, translations and picker.
 
 ## Checks
 
@@ -398,6 +304,8 @@ the check again.
 
 The official ktlint wrapper takes its settings from [detekt.yml](config/detekt/detekt.yml).
 Keep the formatting rules and Compose and test naming exceptions in sync with [.editorconfig](.editorconfig).
+See [what checks enforce](docs/architecture.md#what-checks-enforce) for dependency and logging
+rules and the cases that need review.
 
 Run the tests locally from the project root.
 
@@ -429,23 +337,9 @@ On each PR the read-only `screenshots` job runs `:shared:verifyRoborazziJvm`. Mi
 or unused references fail the check. Open the **screenshots** artifact for the Roborazzi HTML
 report, comparison images and JVM test results. Reports are retained for 14 days.
 
-#### Updating references
-
-1. Push the intended UI changes to a feature branch in this repository.
-2. Before opening the PR, run [Generate screenshots](.github/workflows/generate-screenshots.yml)
-   for that branch in Actions or with `gh workflow run generate-screenshots.yml --ref <branch>`.
-   The workflow rejects `main`, `master` and tags.
-3. Wait for the run to succeed. It records the full suite, removes obsolete references and
-   verifies the new images. The bot pushes a PNG-only commit to the selected branch if anything
-   changed. It never force-pushes. If the branch advanced, sync it and rerun generation.
-4. Run `git pull --ff-only origin <branch>` and review every changed or deleted reference.
-   Investigate unexpected changes and rerun after fixing them. Open the PR once the images
-   match the intended UI. The **generated-screenshot-reports** artifact includes the references.
-
-**First run after merge.** GitHub enables manual dispatch once the workflow is on the default
-branch. Create a fresh feature branch from the merged `main`, push it and follow steps 2–4.
-If the bot updates the existing references, submit the reviewed commit in a follow-up PR.
-If nothing changes, no follow-up PR is needed. See [AGENTS.md](AGENTS.md) for agent instructions.
+For the first run in a new repository, install the workflow on the default branch before dispatching it
+on a feature branch. Follow [screenshot-workflow](.agents/skills/screenshot-workflow/SKILL.md)
+for authorization, SHA checks, recording and review of additions, changes and deletions.
 
 ## GitHub Actions
 
@@ -464,7 +358,7 @@ the jobs for their enabled platforms.
 | --- | --- |
 | Only root Markdown or `.md`, `.rst`, `.txt`, `.png`, `.jpg`, `.svg` under `docs/` | None |
 | Files under one or more app directories, optionally with docs | `lint`, `unit-tests`, `screenshots` and the affected platform jobs below, where enabled |
-| Any other path, including `shared/`, `core/`, `feature/`, `resources/`, CI, tools or Gradle inputs even inside an app | All enabled jobs |
+| Any other path, including `.agents/`, `.codex/`, shared code, CI, tools or Gradle inputs even inside an app | All enabled jobs |
 
 `androidApp/` selects `build-android`, `iosApp/` selects `build-ios`, `desktopApp/` selects
 `build-jvm` and `webApp/` selects both `build-js` and `test-js`. Only jobs that run can
@@ -480,7 +374,7 @@ multiple merge bases and an empty diff all select the full suite.
 | Job | What it verifies or uploads |
 | --- | --- |
 | `changes` | Selects checks from the complete PR diff |
-| `project-init` | Generator tests and offline tests for check selection, PR reports and preview handling |
+| `project-init` | Generator, documentation, Skill and role tests plus offline tests for check selection, PR reports and preview handling |
 | `unit-tests` | `./gradlew jvmTest -x :shared:jvmTest` runs the other modules' JVM tests without rendering screenshots |
 | `screenshots` | Runs the full `:shared:jvmTest` suite through Roborazzi and uploads the `screenshots` report even on failure |
 | `build-android` | `:androidApp:assembleDebug` and the `debug-apk-pr-<number>` artifact |

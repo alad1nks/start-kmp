@@ -12,6 +12,9 @@ OLD_NAMES = re.compile(r"start-?kmp|alad1nks", re.I)
 TARGETS = {"android": "android", "ios": "ios", "desktop": "jvm", "web": "js"}
 LANGUAGES = ("en", "ru", "kk")
 RESOURCES = "resources/src/commonMain/composeResources"
+APP_SKILLS = ("add-feature", "add-setting", "add-language", "code-review", "dependency-update")
+APP_AGENTS = ("explorer", "reviewer", "verifier")
+PREFERENCE_KEYS = ("dark_theme", "language")
 KEYWORDS = set("""
 abstract as assert boolean break byte case catch char class const continue default do double
 else enum extends false final finally float for fun goto if implements import in instanceof
@@ -82,7 +85,12 @@ def configure(args):
 
 
 def source_patterns(project):
-    """Only take build inputs, never a recursive copy of the checkout."""
+    """Only take explicit project inputs, never a recursive copy of the checkout."""
+    yield from ("docs/architecture.md", "docs/settings.md")
+    for skill in APP_SKILLS:
+        yield f".agents/skills/{skill}/SKILL.md"
+    for agent in APP_AGENTS:
+        yield f".codex/agents/{agent}.toml"
     yield from ("AGENTS.md", ".editorconfig", ".gitignore", "gradlew", "gradlew.bat", "gradle.properties",
                 "gradle/gradle-daemon-jvm.properties", "gradle/libs.versions.toml",
                 "gradle/wrapper/gradle-wrapper.jar", "gradle/wrapper/gradle-wrapper.properties",
@@ -100,6 +108,7 @@ def source_patterns(project):
         for module in ("feature/settings", "resources"):
             sources[module] = ["commonMain", "jvmTest"]
         yield ".github/workflows/generate-screenshots.yml"
+        yield ".agents/skills/screenshot-workflow/SKILL.md"
         if project.languages == LANGUAGES:
             yield "shared/src/jvmTest/screenshots/*.png"
     for module in project.modules:
@@ -207,6 +216,30 @@ def kotlin(text):
     return re.sub(r"(?m)(?:^import .+\n)+", imports, text)
 
 
+def instructions(path, text, project):
+    """Select non-nested Markdown blocks for any enabled platform. Template blocks stay here."""
+    lines = []
+    include = None
+    for line in text.splitlines():
+        marker = line.strip()
+        if marker.startswith("<!-- if "):
+            condition = re.fullmatch(r"<!-- if ([a-z ]+) -->", marker)
+            names = condition[1].split() if condition else []
+            if include is not None or not names or not set(names) <= {*TARGETS, "template"}:
+                raise ValueError(f"Invalid condition in {path}: {marker}")
+            include = any(name in project.platforms for name in names)
+        elif marker == "<!-- endif -->":
+            if include is None:
+                raise ValueError(f"Unexpected endif in {path}")
+            include = None
+        elif include is not False:
+            lines.append(line)
+    if include is not None:
+        raise ValueError(f"Unclosed condition in {path}")
+    result = re.sub(r"\n{3,}", "\n\n", "\n".join(lines).rstrip()) + "\n"
+    return result.replace(PACKAGE.replace(".", "/"), project.package.replace(".", "/"))
+
+
 def render(path, text, project):
     text = text.replace(PACKAGE, project.package)
     default = project.languages[0]
@@ -216,8 +249,8 @@ def render(path, text, project):
         text = catalog(text, project)
     elif path == "gradle.properties" and "android" not in project.platforms:
         text = text.split("#Android")[0].rstrip() + "\n"
-    elif path == "AGENTS.md" and "desktop" not in project.platforms:
-        text = re.sub(r"^# Screenshot tests\n.*?(?=^# |\Z)", "", text, flags=re.M | re.S).rstrip() + "\n"
+    elif path.endswith(".md"):
+        text = instructions(path, text, project)
     elif path.endswith("pr-checks.yml"):
         text = checks(text, project)
     elif path.endswith(".kt"):
@@ -253,7 +286,7 @@ def render(path, text, project):
                 for code in set(LANGUAGES) - set(project.languages):
                     text = text.replace("Language." + names[code], "Language." + names[default])
                     text = text.replace(f'"{code}"', f'"{default}"')
-            for key in ("dark_theme", "language"):
+            for key in PREFERENCE_KEYS:
                 text = text.replace(f'"{key}"', f'"{project.package}.{key}"')
         elif path.startswith("desktopApp/"):
             title = re.sub(r'(["\\$])', r'\\\1', project.app)
@@ -304,8 +337,12 @@ def readme(project):
                                     "to record references for the selected languages.")
     return (f"# {project.name}\n\nBase package `{project.package}`. "
             f"Enabled languages are {', '.join(project.languages)}. The default values directory uses {project.languages[0]}.\n\n"
-            f"Navigation routes are `home`, `settings` and `settings/about`. Use `{project.package}://settings` "
-            "on mobile or as a Desktop launch argument and `#/settings` on Web.\n\n"
+            "Start with [AGENTS.md](AGENTS.md) for checks, [Skills](.agents/skills) and "
+            "[agent roles](.codex/agents). Codex loads project settings only in "
+            "[trusted projects](https://developers.openai.com/codex/config-basic/). "
+            "Review the role files before deciding whether to trust this project.\n\n"
+            "See [architecture and navigation](docs/architecture.md) "
+            "for entry points and [Settings](docs/settings.md) for a complete feature.\n\n"
             "Use JDK 21 and run `./gradlew detekt` from the project root. "
             "Use `./gradlew detekt --auto-correct --rerun` for supported fixes. "
             "Dependabot checks Gradle and Actions weekly.\n\n"

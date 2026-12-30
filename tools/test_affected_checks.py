@@ -40,6 +40,7 @@ class AffectedChecksTest(unittest.TestCase):
             "shared/src/androidMain/A.kt", "core/storage/js/A.kt", "feature/settings/README.md",
             "resources/strings.xml", ".github/workflows/pr-checks.yml", ".github/ci/README.md",
             "tools/project_init.py", "setup.sh", "gradlew", "gradle/libs.versions.toml",
+            ".agents/skills/add-feature/SKILL.md", ".codex/agents/reviewer.toml",
             "androidApp/build.gradle.kts", "webApp/gradle.properties", "desktopApp/build.gradle",
             "docs/build.gradle.kts", "docs/script.py", "iosApp2/app.swift", "other", "androidApp",
         ]:
