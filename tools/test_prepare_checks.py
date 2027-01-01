@@ -52,6 +52,8 @@ class PrepareChecksTest(unittest.TestCase):
                         "gradlePluginPortal": "plugins.gradle.org"}
         settings = (ROOT / "settings.gradle.kts").read_text()
         self.assertEqual(set(re.findall(r"^ {8}(\w+)(?:\(\)| \{)$", settings, re.M)), set(repositories))
+        # No file of the build names this one: the portal redirects the plugin files there.
+        hosts.add("plugins-artifacts.gradle.org")
         for host in sorted(hosts | set(repositories.values())):
             self.assertRegex(self.header, rf"(?m)^#\s+{re.escape(host)}\s", host)
         criteria = (ROOT / "gradle/gradle-daemon-jvm.properties").read_text()
@@ -84,7 +86,10 @@ class PrepareChecksTest(unittest.TestCase):
         timeouts = [int(value) for value in re.findall(r"timeout-minutes: (\d+)", workflow)]
         self.assertEqual(len(timeouts), 1)
         self.assertLessEqual(timeouts[0], 59)
+        # GitHub documents only the permissions of the job for Copilot. Other runs also honor the first block.
         self.assertIn("\npermissions:\n  contents: read\n", workflow)
+        self.assertIn("\n    permissions:\n      contents: read\n    steps:\n", workflow)
+        self.assertEqual(workflow.count("permissions:"), 2)
         self.assertEqual(re.findall(r"^\s+- run: (.+)$|^\s+run: (.+)$", workflow, re.M),
                          [("sh .agents/prepare-checks.sh", "")])
         self.assertNotIn("${{", workflow)
@@ -102,7 +107,7 @@ class PrepareChecksTest(unittest.TestCase):
 class PrepareChecksRunTest(unittest.TestCase):
     """Run the script in a bare project whose wrapper and sleep are stubs. No build starts."""
 
-    def prepare(self, *arguments, modules=("desktopApp", "androidApp", "webApp"), **variables):
+    def prepare(self, *arguments, modules=("desktopApp", "androidApp", "webApp"), files=(), **variables):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         root = Path(temp.name)
@@ -110,6 +115,8 @@ class PrepareChecksRunTest(unittest.TestCase):
         shutil.copy(SCRIPT, root / ".agents")
         for module in modules:
             (root / module).mkdir()
+        for file in files:
+            (root / file).touch()
         (root / "bin").mkdir()
         (root / "bin/sleep").write_text("#!/bin/sh\n")
         # The stub records what it sees and fails the first FAIL_TIMES runs of FAIL_TASK.
@@ -124,7 +131,7 @@ class PrepareChecksRunTest(unittest.TestCase):
                                 cwd=root / "bin", capture_output=True, text=True)
         calls = (root / "calls").read_text().splitlines() if (root / "calls").exists() else []
         self.assertFalse(set(p.name for p in root.iterdir()) - {".agents", "bin", "gradlew", "calls", "home",
-                                                                *modules})
+                                                                *modules, *files})
         return root, result, calls
 
     def test_a_failing_group_does_not_stop_the_others(self):
@@ -149,6 +156,13 @@ class PrepareChecksRunTest(unittest.TestCase):
         _, result, calls = self.prepare("web", "desktop", ANDROID_HOME="/sdk")
         self.assertEqual([call.split()[1] for call in calls],
                          ["help", "detekt", "jvmTest", ":webApp:jsBrowserDistribution"])
+        for sdk in ({"ANDROID_HOME": "/sdk"}, {"ANDROID_SDK_ROOT": "/sdk"}, {"files": ("local.properties",)}):
+            with self.subTest(sdk=sdk):
+                self.assertEqual(self.prepare("android", **sdk)[2][2:],
+                                 ["unset testAndroidHostTest :androidApp:assembleDebug"])
+        _, result, calls = self.prepare("desktop", "web", modules=("webApp",))
+        self.assertEqual(calls, ["unset help", "unset detekt", "unset :webApp:jsBrowserDistribution"])
+        self.assertTrue(result.stdout.endswith("failed: none; skipped: desktop (not in this project)\n"))
         self.assertEqual(self.prepare("ios")[1].returncode, 2)
 
     def test_startup_is_retried_before_giving_up(self):
@@ -233,6 +247,21 @@ class GeneratedProjectsTest(unittest.TestCase):
                                         env={**os.environ, "RUNNER_TEMP": temp})
                 self.assertEqual(result.returncode == 0, passes, result.stderr)
                 self.assertIn(f"prepare-checks: {summary}\n", result.stdout)
+
+    def test_job_runs_the_browser_tests_of_a_project_with_web(self):
+        for modules, status, output, passes in ((("webApp",), 0, ":core:storage:js:jsBrowserTest\n", True),
+                                                (("webApp",), 1, ":core:storage:js:jsBrowserTest\n", False),
+                                                ((), 1, "", True)):
+            with self.subTest(modules=modules, status=status), tempfile.TemporaryDirectory() as temp:
+                project = Path(temp, "project")
+                for folder in (".agents", *modules):
+                    (project / folder).mkdir(parents=True)
+                (project / ".agents/prepare-checks.sh").write_text("echo 'skipped: none'\n")
+                (project / "gradlew").write_text(f'#!/bin/sh\necho "$*"\nexit {status}\n')
+                (project / "gradlew").chmod(0o755)
+                result = subprocess.run(["bash", "-eo", "pipefail", "-c", self.check], cwd=temp, text=True,
+                                        capture_output=True, env={**os.environ, "RUNNER_TEMP": temp})
+                self.assertEqual((result.returncode == 0, result.stdout), (passes, "skipped: none\n" + output))
 
     def test_projects_cover_every_platform_and_each_default_language(self):
         chosen = {project: self.options(project) for project in self.projects}

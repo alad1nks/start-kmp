@@ -93,6 +93,9 @@ jobs:
           sh "$RUNNER_TEMP/project/.agents/prepare-checks.sh" | tee "$RUNNER_TEMP/checks.log"
           # Without an Android SDK the script skips that platform and still succeeds.
           grep -q 'skipped: none$' "$RUNNER_TEMP/checks.log"
+          # The script leaves out the browser tests, which need Chrome.
+          cd "$RUNNER_TEMP/project"
+          if [ -d webApp ]; then ./gradlew :core:storage:js:jsBrowserTest; fi
 
   screenshots:
     needs: changes
@@ -203,7 +206,7 @@ jobs:
         with:
           java-version: '21'
           distribution: 'corretto'
-      - run: ./gradlew :shared:iosSimulatorArm64Test
+      - run: ./gradlew iosSimulatorArm64Test
       - run: |
           xcodebuild -project iosApp/iosApp.xcodeproj -scheme iosApp -configuration Debug \
             -destination 'generic/platform=iOS Simulator' \

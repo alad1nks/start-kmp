@@ -481,7 +481,7 @@ def readme(project):
         "android": "Android — run `./gradlew :androidApp:assembleDebug` with Android SDK 37.1. "
                    "`./gradlew testAndroidHostTest` runs the `commonTest` tests on the host JVM.",
         "ios": "iOS — set TEAM_ID in iosApp/Configuration/Config.xcconfig and open iosApp/iosApp.xcodeproj. "
-               "Run `./gradlew :shared:iosSimulatorArm64Test` on an Apple silicon Mac with an iOS Simulator.",
+               "Run `./gradlew iosSimulatorArm64Test` on an Apple silicon Mac with an iOS Simulator.",
         "desktop": "Desktop — run `./gradlew :desktopApp:run`. Run `./gradlew jvmTest` locally. "
                    "PR checks run `./gradlew jvmTest -x :shared:jvmTest` because the screenshots job runs the shared suite. "
                    "Render screenshots only in GitHub Actions following the "

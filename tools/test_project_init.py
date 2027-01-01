@@ -647,7 +647,7 @@ class SetupTest(unittest.TestCase):
                     self.assertIn("    if: always()\n", ready)
                     readme = (out / "README.md").read_text()
                     unit_command = "./gradlew jvmTest -x :shared:jvmTest"
-                    ios_command = "./gradlew :shared:iosSimulatorArm64Test"
+                    ios_command = "./gradlew iosSimulatorArm64Test"
                     self.assertEqual(unit_command in readme, "desktop" in platforms)
                     self.assertEqual(ios_command in readme, "ios" in platforms)
                     self.assertEqual("`./gradlew testAndroidHostTest`" in readme, "android" in platforms)
@@ -691,7 +691,7 @@ class SetupTest(unittest.TestCase):
                         self.assertIn(rule, agents)
                     for platform, task in (("android", ":androidApp:assembleDebug"),
                                            ("android", "`./gradlew testAndroidHostTest`"),
-                                           ("ios", ":shared:iosSimulatorArm64Test"),
+                                           ("ios", "`./gradlew iosSimulatorArm64Test`"),
                                            ("desktop", ":desktopApp:jar"),
                                            ("web", ":webApp:jsBrowserDistribution"),
                                            ("web", ":core:storage:js:jsBrowserTest")):

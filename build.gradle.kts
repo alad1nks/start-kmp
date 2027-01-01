@@ -34,8 +34,9 @@ val skippedFiles =
     )
 
 // Detekt runs without type resolution and cannot see log calls that need no import, so this task scans the text.
-// It skips comment lines and member calls like writer.print(). It does report a match inside a string literal.
-// It does not follow aliases, reflection or a call split across lines. Keep the sink exclusion aligned with detekt.yml.
+// It skips member calls like writer.print() and lines that start as a comment. It does report a match inside a string
+// literal, in a comment after code and on a block comment line without a leading asterisk. It does not follow aliases,
+// reflection or a call split across lines. Keep the sink exclusion aligned with detekt.yml.
 val checkLogCalls =
     tasks.register("checkLogCalls") {
         val root = rootDir
@@ -50,8 +51,9 @@ val checkLogCalls =
             val call =
                 Regex(
                     """(?<![\w.])(?<!fun )(?:print(?:ln)?\s*\(|::print(?:ln)?\b)|\b(?:NSLogv?|printStackTrace)\s*\(""" +
-                        """|\bconsole\s*\.\s*(?:log|info|warn|error|debug)\b""" +
-                        """|\bLog\s*\.\s*(?:v|d|i|w|e|wtf|println)\s*\(""" +
+                        """|::(?:NSLogv?|printStackTrace)\b""" +
+                        """|\bconsole\s*(?:\.|::)\s*(?:log|info|warn|error|debug|dir)\b""" +
+                        """|\bLog\s*(?:\.\s*(?:v|d|i|w|e|wtf|println)\s*\(|::(?:v|d|i|w|e|wtf|println)\b)""" +
                         """|\b(?:System\.(?:out|err)|kotlin\.io\.print(?:ln)?)\b""",
                 )
             val hits =

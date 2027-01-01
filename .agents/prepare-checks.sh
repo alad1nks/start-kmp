@@ -8,10 +8,11 @@
 #   release-assets.githubusercontent.com  the archive
 #   api.foojay.io                         lookup of the daemon JDK; redirects to
 #   corretto.aws                          the Amazon Corretto 21 archive, about 200 MB
-#   dl.google.com                         Google Maven (the Android Gradle plugin is on the root build classpath,
-#                                         so every task needs it) and the Android SDK packages
+#   dl.google.com                         Google Maven (AndroidX libraries and, in projects with Android, the plugin
+#                                         that the root build loads for every task) and the Android SDK packages
 #   repo.maven.apache.org                 Maven Central
-#   plugins.gradle.org                    Gradle Plugin Portal (toolchain resolver settings plugin)
+#   plugins.gradle.org                    Gradle Plugin Portal (toolchain resolver settings plugin); redirects to
+#   plugins-artifacts.gradle.org          the plugin files
 # Web only:
 #   nodejs.org                            Node.js distribution
 #   github.com                            Yarn release, again through release-assets.githubusercontent.com,
@@ -23,7 +24,11 @@
 #
 # Daemon JDK: gradle/gradle-daemon-jvm.properties requires vendor Amazon, version 21. JAVA_HOME or a JDK 21 of
 # another vendor is not accepted; with the hosts above Gradle downloads the JDK itself into its user home.
-# iOS checks need a Mac and are not prepared here.
+# iOS checks need a Mac and the browser tests in :core:storage:js need Chrome. Neither runs here.
+#
+# A setup script that fails can stop a cloud session from starting, and a slow one may run again in every session.
+# There, call this script by the path of the checkout, name only what the session needs and ignore the status,
+# e.g. `sh <checkout>/.agents/prepare-checks.sh desktop || true`.
 set -u
 usage() {
   echo "Usage: sh .agents/prepare-checks.sh [--maven-central-mirror] [desktop] [android] [web]"
@@ -43,7 +48,7 @@ for arg in "$@"; do
 done
 cd "$(dirname "$0")/.." || exit 1
 # GitHub sets GITHUB_ACTIONS=true on its runners, including those that host coding agents, and the JVM tests
-# render and compare screenshots when they see it. Preparation must never do that, so no run below inherits it.
+# run the screenshot cases when they see it. Preparation must never do that, so no run below inherits it.
 unset GITHUB_ACTIONS
 if "$mirror"; then
   init="${GRADLE_USER_HOME:-$HOME/.gradle}/init.d/maven-central-mirror.init.gradle"
@@ -62,6 +67,7 @@ EOF
   echo "Wrote $init"
 fi
 passed='' failed='' skipped=''
+for platform in $chosen; do [ -d "${platform}App" ] || skipped="$skipped $platform (not in this project)"; done
 gradle() { echo "+ ./gradlew $*"; ./gradlew "$@"; }
 run() { # run <group> <tasks>: record the result and carry on, so one failing group does not stop the others
   group=$1; shift
@@ -84,7 +90,7 @@ if selected desktop; then run desktop jvmTest :desktopApp:jar; fi
 if ! selected android; then :
 elif [ -n "${ANDROID_HOME:-}${ANDROID_SDK_ROOT:-}" ] || [ -f local.properties ]; then
   run android testAndroidHostTest :androidApp:assembleDebug
-else skipped=' android (no Android SDK configured)'; fi
+else skipped="$skipped android (no Android SDK configured)"; fi
 if selected web; then run web :webApp:jsBrowserDistribution; fi
 echo "prepare-checks: passed:${passed:- none}; failed:${failed:- none}; skipped:${skipped:- none}"
 [ -z "$failed" ]

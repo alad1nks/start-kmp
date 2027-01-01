@@ -18,6 +18,8 @@ REPORTED = (
     "console.log(state)", "console . error(state)", 'NSLog("%@", message)',
     "Log.d(TAG, message)", "android.util.Log.e(TAG, message, error)",
     "System.out.println(state)", "System.err.print(state)", "error.printStackTrace()", "kotlin.io.println(state)",
+    "runCatching(load).onFailure(Throwable::printStackTrace)", "lines.forEach(console::log)", "console.dir(state)",
+    "messages.forEach(::NSLog)", "send(Log::d)",
 )
 ACCEPTED = (
     "logger.info(message)", "writer.print(value)", "stream.println(x)", "fun println(message: String) = Unit",
@@ -60,6 +62,12 @@ class LogCallsTest(unittest.TestCase):
                 self.assertFalse(self.reported(line))
         self.assertTrue(self.reported('    println("state") // after code'))
 
+    def test_a_match_in_any_source_set_fails_the_build(self):
+        # The scan finds nothing in a clean tree, so Gradle alone would not show that it stopped working.
+        scan = BUILD.partition('tasks.register("checkLogCalls")')[2].partition("\n    }\n")[0]
+        self.assertIn('include("**/src/**/*.kt")', scan)
+        self.assertRegex(scan, r"if \(hits\.isNotEmpty\(\)\) \{\n.*\n +throw GradleException\(")
+
     def test_scan_and_detekt_skip_the_same_files(self):
         rule = re.search(r"^  ForbiddenImport:\n(?:    .*\n)*?    excludes: \['([^']+)'\]\n",
                          (ROOT / "config/detekt/detekt.yml").read_text(), re.M)
@@ -67,6 +75,8 @@ class LogCallsTest(unittest.TestCase):
         self.assertTrue(rule and scan, "Expected one excluded glob in ForbiddenImport of config/detekt/detekt.yml "
                                        'and exclude(skippedFiles + "<glob>") in checkLogCalls of build.gradle.kts.')
         self.assertEqual(scan[1], rule[1], "checkLogCalls and ForbiddenImport must exclude the same log sinks.")
+        sinks = {path.name for path in ROOT.glob(scan[1].replace("**/", "", 1))}
+        self.assertEqual(sinks, {f"PlatformLogSink.{target}.kt" for target in ("android", "ios", "js", "jvm")})
         detekt = BUILD.partition('tasks.named<Detekt>("detekt") {')[2].partition("\n}")[0]
         for call in ("dependsOn(checkLogCalls)", "exclude(skippedFiles)"):
             self.assertIn(call, detekt, "The detekt task must run the scan and skip the same files.")

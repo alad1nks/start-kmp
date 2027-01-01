@@ -54,7 +54,7 @@ the checks once. Its header lists the hosts a build needs.
   `./gradlew testAndroidHostTest` runs the `commonTest` tests on the host JVM.
 <!-- endif -->
 <!-- if ios -->
-- iOS — `./gradlew :shared:iosSimulatorArm64Test` on an Apple silicon Mac with an iOS Simulator.
+- iOS — `./gradlew iosSimulatorArm64Test` on an Apple silicon Mac with an iOS Simulator.
   Build the app in Xcode for changes to the host.
 <!-- endif -->
 <!-- if web -->

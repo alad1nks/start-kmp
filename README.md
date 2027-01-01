@@ -64,11 +64,12 @@ A JDK 21 from another vendor is not accepted for the daemon, also not through `J
 downloads the Amazon JDK. The header of [.agents/prepare-checks.sh](.agents/prepare-checks.sh) is the
 single list of hosts a build needs, with the Web-only ones marked.
 
-To prepare a restricted or cloud environment, allow those hosts and run `sh .agents/prepare-checks.sh`
-as its setup step: in the setup script of a cloud environment, or through
-[copilot-setup-steps.yml](.github/workflows/copilot-setup-steps.yml) for the GitHub Copilot coding agent.
+To prepare a restricted or cloud environment, allow those hosts and run `sh .agents/prepare-checks.sh` once.
+The header also shows how to call it in the setup script of a cloud environment.
+[copilot-setup-steps.yml](.github/workflows/copilot-setup-steps.yml) runs it for the GitHub Copilot coding agent.
 The script runs `./gradlew help`, `detekt` and the local checks of each platform present, skips Android
-without a configured SDK and never renders screenshots. Pass `desktop`, `android` or `web` to narrow the run.
+without a configured SDK and never renders screenshots. iOS and the browser tests need a Mac and Chrome, so it
+leaves them out. Pass `desktop`, `android` or `web` to narrow the run.
 
 Maven Central may answer HTTP 429 (Too Many Requests) to shared outbound addresses such as cloud sandboxes.
 In a disposable environment add `--maven-central-mirror`: it writes a user-level Gradle init script that
@@ -351,16 +352,16 @@ Run the tests locally from the project root.
 ```bash
 ./gradlew jvmTest
 ./gradlew testAndroidHostTest  # Requires the Android SDK
-./gradlew :shared:iosSimulatorArm64Test  # Requires an Apple silicon Mac with an iOS Simulator
+./gradlew iosSimulatorArm64Test  # Requires an Apple silicon Mac with an iOS Simulator
 ./gradlew :core:storage:js:jsBrowserTest  # Requires Chrome or CHROME_BIN
 ```
 
 Gradle selects `jvmTest` in every subproject that defines it. New KMP modules with a
-`jvm()` target join the suite automatically. `testAndroidHostTest` does the same for modules
-that call `withHostTest` and runs their `commonTest` sources on the host JVM with the Android
-implementations. The navigation tests in `shared/src/commonTest` run on the JVM, the Android host
-and the iOS Simulator. The logger tests in `core/logger/src/commonTest` run on the JVM and the
-Android host. In a browser only the storage tests run.
+`jvm()` target join the suite automatically, and `iosSimulatorArm64Test` does the same for iOS.
+`testAndroidHostTest` covers modules that call `withHostTest` and runs their `commonTest` sources
+on the host JVM with the Android implementations. The navigation tests in `shared/src/commonTest` and
+the logger tests in `core/logger/src/commonTest` run on the JVM, the Android host and the iOS Simulator.
+In a browser only the storage tests run.
 
 The JVM tests use isolated temporary DataStore files to check migration, failure recovery, selection,
 restoration across sessions and the return to system defaults. The resource test loads translations
@@ -428,7 +429,7 @@ multiple merge bases and an empty diff all select the full suite. So does a manu
 | `unit-tests` | `./gradlew jvmTest -x :shared:jvmTest` runs the other modules' JVM tests without rendering screenshots |
 | `screenshots` | Runs the full `:shared:jvmTest` suite through Roborazzi and uploads the `screenshots` report even on failure |
 | `build-android` | `testAndroidHostTest` for the `commonTest` sources, `:androidApp:assembleDebug` and the `debug-apk-pr-<number>` artifact |
-| `build-ios` | `:shared:iosSimulatorArm64Test` followed by an unsigned Debug build of the SwiftUI app and Kotlin framework for the iOS Simulator |
+| `build-ios` | `iosSimulatorArm64Test` in every module followed by an unsigned Debug build of the SwiftUI app and Kotlin framework for the iOS Simulator |
 | `build-jvm` | `:desktopApp:jar`, including the Desktop entry point |
 | `test-js` | `:core:storage:js:jsBrowserTest` in headless Chrome |
 | `build-js` | `:webApp:jsBrowserDistribution` and the `web-pr-<number>` static site without source maps |
@@ -443,8 +444,9 @@ malformed output, unexpected skips, failures and cancellations fail the check.
 
 Each `generated-projects` run creates one project with `./setup.sh` under the runner's temporary
 directory and runs the script inside it: Detekt, then the local checks of every platform the project has.
-A skipped platform fails the run. The script never renders screenshots, and Linux cannot build the
-iOS app, so Detekt alone covers the iOS sources. The step **Generate the project** lists the options of each project.
+Projects with Web also run the browser storage tests. A skipped platform fails the run. The script never renders
+screenshots, and Linux cannot build the iOS app, so Detekt alone covers the iOS sources. The step
+**Generate the project** lists the options of each project.
 
 The final job uses `always()` so a failure, cancellation or skip in a dependency cannot
 silently skip the verdict. Its log lists each job and result. Keep every other job in
