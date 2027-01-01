@@ -41,6 +41,7 @@ Keep translation keys identical across locales and align `Language` with the pic
 - `values-<code>/strings.xml` beside `values/strings.xml` with the same keys, and `language_<code>` in `values/languages.xml`.
 - `"<code>" to "values-<code>"` in the `prepareLocalizedResources` map. A code missing there silently shows the default.
 - An entry in `Language.kt`, then a picker row and its import in `SettingsScreen.kt`.
+- The language lists in [README](../README.md).
 <!-- if android -->
 - Android — `androidApp/src/debug/res/values-<code>/catalog.xml` with the keys of the default catalog.
 <!-- endif -->
@@ -55,8 +56,7 @@ Keep translation keys identical across locales and align `Language` with the pic
 <!-- if template -->
 - Template — skip the iOS item: the generator writes both lists. Add the code to `LANGUAGES` in
   [project_init.py](../tools/project_init.py): the prompt, the help and the constant names follow it.
-- Template — `LANGUAGES` and the expected lists in [test_project_init.py](../tools/test_project_init.py),
-  then the language lists in [README](../README.md).
+- Template — `LANGUAGES` and the expected lists in [test_project_init.py](../tools/test_project_init.py).
 
 The generator derives the default from the first enabled code in `LANGUAGES` order.
 It also sets the iOS regions and bundle localizations, Android catalog fallback and Web page language.

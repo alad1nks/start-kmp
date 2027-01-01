@@ -87,7 +87,8 @@ exercises both widths, clicks, restoration and Back locally.
   follow the [screenshot workflow](../.agents/skills/screenshot-workflow/SKILL.md).
 <!-- endif -->
 <!-- if template -->
-- Template — the case list under Screenshot tests in [README](../README.md#screenshot-tests).
+- Template — the case list under Screenshot tests in [README](../README.md#screenshot-tests). For fewer languages
+  the generator replaces the cases before `homeCompact`. Place a new one after it and leave translated text out.
 <!-- endif -->
 
 ### Entry points and restoration

@@ -134,6 +134,7 @@ names a removed language or when a generated Kotlin line is too long for Detekt.
   application ID, iOS bundle ID, Desktop entry point and package name, and preference key prefix.
   Use at least two dot-separated segments of lowercase ASCII letters and digits, each beginning
   with a letter. Avoid language keywords and the reserved prefixes `android`, `java` and `kotlin`.
+  The segments `build`, `captures`, `generated` and `xcuserdata` are refused, because Git or Detekt skips such folders.
   Compose Resources uses `<package>.resources` as configured in `resources/build.gradle.kts`.
 - Long names must also fit the 120-column `max_line_length` from `.editorconfig` in generated
   Kotlin and Gradle scripts. With Desktop the package can have up to 55 characters and the display

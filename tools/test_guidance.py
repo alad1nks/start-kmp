@@ -1,7 +1,8 @@
 """Keep the agent-facing guidance true and small. Never run Gradle or render screenshots here.
 
-Guidance is AGENTS.md, docs/*.md, each SKILL.md and the role files. In the template and in generated
-apps every relative link and every inline code span in it must name something the same tree contains.
+Guidance is AGENTS.md, docs/*.md, each SKILL.md, the role files and README.md, of which the template
+counts only the section named in SECTION. In the template and in generated apps every relative link
+and every inline code span in it must name something the same tree contains.
 A tree is its tracked files. Its source is the text of those named in SOURCE (code, build scripts and
 configuration) outside the guidance and the Python tests. A link must lead to a tracked file or directory.
 A code span, or a line of a fenced block, is split on spaces and each word is read by the first rule that fits:
@@ -46,13 +47,16 @@ AGENTS_MAX_BYTES = 6000
 SKILL_MAX_LINES = 40
 ROLE_MAX_LINES = 15
 SKILL, ROLE = ".agents/skills/*/SKILL.md", ".codex/agents/*.toml"
-GUIDANCE = ("AGENTS.md", "docs/*.md", SKILL, ROLE)
+GUIDANCE = ("AGENTS.md", "README.md", "docs/*.md", SKILL, ROLE)
+# The map that the template-maintenance skill starts from. The rest of README explains options and examples.
+SECTION = "\n## Maintaining the template\n"
 SOURCE = {".kt", ".kts", ".py", ".sh", ".yml", ".yaml", ".toml", ".json", ".properties", ".xml", ".html",
           ".swift", ".plist", ".xcconfig", ".pbxproj", ".gitignore"}
 # Code spans that name nothing in the tree. Keep the list short and give every pattern a reason.
 ALLOWED = {
     "ScreenshotTest": "ending shared by screenshot test classes such as AppScreenshotTest",
     "*/*.preferences_pb": "settings file that the app composes and creates at run time",
+    ":webApp:jsBrowserDevelopmentRun": "local development server of the Kotlin plugin, which CI does not run",
 }
 # Tasks and options that AGENTS.md may document although pr-checks.yml does not run them.
 LOCAL_ONLY = {
@@ -130,6 +134,13 @@ class Tree:
     def read(self, path):
         return (self.root / path).read_text()
 
+    def guide(self, path):
+        """Return the text to check. Lines of README outside SECTION stay empty, so line numbers keep their meaning."""
+        before, found, rest = self.read(path).partition(SECTION)
+        if not found:
+            return before
+        return "\n" * before.count("\n") + found + rest.partition("\n## ")[0]
+
     def has_path(self, path):
         if re.search(r"[*?\[]", path):
             return any(fnmatchcase(known, path) or fnmatchcase(known, "*/" + path) for known in self.paths)
@@ -172,7 +183,7 @@ class Tree:
     def broken_references(self):
         problems = []
         for name in self.guidance:
-            text = self.read(name)
+            text = self.guide(name)
             for number, link in links(text):
                 url = urlsplit(link)
                 target = posixpath.normpath(posixpath.join(posixpath.dirname(name), unquote(url.path)))
@@ -227,6 +238,7 @@ class TemplateGuidanceTest(unittest.TestCase):
 
     def test_references_exist(self):
         self.assertTrue(self.tree.modules and self.tree.source)
+        self.assertIn(SECTION, self.tree.read("README.md"))
         problems = self.tree.broken_references()
         self.assertFalse(problems, report(problems))
         words = {word for name in self.tree.guidance for _, span in spans(self.tree.read(name))
@@ -280,7 +292,7 @@ class GeneratedGuidanceTest(unittest.TestCase):
                 out = self.work / platforms.replace(",", "-")
                 self.setup_project(*setup.OPTIONS, "--platforms", platforms, "--output", out)
                 tree = Tree(out, [path.relative_to(out).as_posix() for path in out.rglob("*") if path.is_file()])
-                self.assertIn("AGENTS.md", tree.guidance)
+                self.assertLessEqual({"AGENTS.md", "README.md"}, set(tree.guidance))
                 problems = tree.broken_references() + tree.unmatched_checks()
                 self.assertFalse(problems, report(problems))
 

@@ -26,6 +26,9 @@ RESOURCES = Path("resources/src/commonMain/composeResources")
 CATALOGS = ((RESOURCES, "strings.xml"), ("androidApp/src/debug/res", "catalog.xml"))
 LANGUAGES = {"en": "English", "ru": "Russian", "kk": "Kazakh"}
 ROLES = {"explorer", "reviewer", "verifier"}
+# LANGUAGES as project_init.py writes it, and the same tuple with a code that no real language uses.
+CODES = "(" + ", ".join(f'"{code}"' for code in LANGUAGES) + ")"
+MORE_CODES = CODES[:-1] + ', "qq")'
 SOURCES = "com/alad1nks/startkmp"
 # Tracked files that a full project omits. A path ending in a slash covers the directory.
 TEMPLATE_ONLY = {".agents/skills/pr-workflow/", ".agents/skills/template-maintenance/", ".github/rulesets/main.json",
@@ -132,8 +135,9 @@ class SetupTest(unittest.TestCase):
             (cls.template / path).write_bytes(b"private\x00startkmp")
 
     def setup_project(self, *args, answers="", success=True):
-        result = subprocess.run(["./setup.sh", *args], input=answers, text=True,
-                                capture_output=True, cwd=self.template)
+        # Another working directory proves that the script finds its own files.
+        result = subprocess.run([self.template / "setup.sh", *args], input=answers, text=True,
+                                capture_output=True, cwd=self.work)
         self.assertEqual(result.returncode, 0 if success else 2, result.stdout + result.stderr)
         return result.stdout + result.stderr
 
@@ -291,9 +295,9 @@ class SetupTest(unittest.TestCase):
             (".github/workflows/pr-checks.yml", "  pr-ready:\n", job + "  pr-ready:\n", (), "wrapper-validation"),
             (".github/workflows/pr-checks.yml", "  project-init:\n", "  project-init: # template\n", (), "unreadable job id"),
             (".github/workflows/pr-checks.yml", "android ios desktop web", "android ios web desktop", (), "android ios desktop web"),
-            ("tools/project_init.py", 'LANGUAGES = ("en", "ru", "kk")', 'LANGUAGES = ("en", "ru", "kk", "de")', (),
+            ("tools/project_init.py", "LANGUAGES = " + CODES, "LANGUAGES = " + MORE_CODES, (),
              "Keep LANGUAGES and the NAME(\"code\") entries"),
-            (f"core/model/src/commonMain/kotlin/{SOURCES}/core/model/Language.kt", 'KAZAKH("kk"),', 'KAZAKH("kk"),\n    GERMAN("de"),',
+            (f"core/model/src/commonMain/kotlin/{SOURCES}/core/model/Language.kt", 'KAZAKH("kk"),', 'KAZAKH("kk"),\n    OTHER("qq"),',
              (), "Keep LANGUAGES and the NAME(\"code\") entries"),
             (f"core/model/src/commonMain/kotlin/{SOURCES}/core/model/Language.kt", 'RUSSIAN("ru"),', 'RUSSIAN("ru"), // Cyrillic',
              kazakh, "Language.kt"),
@@ -328,6 +332,8 @@ class SetupTest(unittest.TestCase):
              "developmentRegion"),
             ("iosApp/iosApp.xcodeproj/project.pbxproj", region, region.replace("en", '"en"'), (), "project.pbxproj"),
             ("iosApp/iosApp/Info.plist", '<plist version="1.0">\n<dict>', '<plist version="1.0">\n  <dict>', (), "Info.plist"),
+            (f"shared/src/jvmTest/kotlin/{SOURCES}/ui/AppScreenshotTest.kt", "    @Test\n    fun homeCompact()",
+             "    @Test\n    fun profile() = Unit\n\n    @Test\n    fun homeCompact()", kazakh, "AppScreenshotTest.kt"),
             (".claude/settings.json", "/jvmTest/screenshots/**)", "/jvmTest/**)", mobile,
              "one Edit(/shared/src/jvmTest/screenshots/**)"),
             (".claude/settings.json", '"hooks": {', '"hooks":  {', (), "layout of json.dumps"),
@@ -383,25 +389,26 @@ class SetupTest(unittest.TestCase):
         source = self.template / "tools/project_init.py"
         original = source.read_text()
         self.addCleanup(source.write_text, original)
-        source.write_text(original.replace('LANGUAGES = ("en", "ru", "kk")', 'LANGUAGES = ("en", "ru", "kk", "de")'))
-        self.assertIn("comma-separated en,ru,kk,de (default all)", self.setup_project("--help"))
-        self.assertIn("Languages (en,ru,kk,de) [all]", self.setup_project(answers="A\nb\nkz.example\n\n\n", success=False))
+        source.write_text(original.replace("LANGUAGES = " + CODES, "LANGUAGES = " + MORE_CODES))
+        self.assertIn(f"comma-separated {','.join(LANGUAGES)},qq (default all)", self.setup_project("--help"))
+        self.assertIn(f"Languages ({','.join(LANGUAGES)},qq) [all]", self.setup_project(answers="A\nb\nkz.example\n\n\n", success=False))
 
-    def test_fourth_language_needs_one_line_in_each_list(self):
-        # The template items of "Add a language" in docs/settings.md, applied for German.
+    def test_another_language_needs_one_line_in_each_list(self):
+        # The template items of "Add a language" in docs/settings.md, applied for a made-up code.
         kotlin = f"src/commonMain/kotlin/{SOURCES}"
         screen = f"feature/settings/{kotlin}/feature/settings/SettingsScreen.kt"
         row = "                        Language.{} to Res.string.language_{},\n"
+        last = list(LANGUAGES)[-1]
         for path, old, new in (
-            ("tools/project_init.py", '("en", "ru", "kk")', '("en", "ru", "kk", "de")'),
+            ("tools/project_init.py", CODES, MORE_CODES),
             (f"core/model/{kotlin}/core/model/Language.kt", '    KAZAKH("kk"),\n',
-             '    KAZAKH("kk"),\n    GERMAN("de"),\n'),
-            ("resources/build.gradle.kts", '"kk" to "values-kk",\n',
-             '"kk" to "values-kk",\n                "de" to "values-de",\n'),
-            (screen, ".language_kk\n", ".language_kk\nimport com.alad1nks.startkmp.resources.language_de\n"),
-            (screen, row.format("KAZAKH", "kk"), row.format("KAZAKH", "kk") + row.format("GERMAN", "de")),
+             '    KAZAKH("kk"),\n    OTHER("qq"),\n'),
+            ("resources/build.gradle.kts", f'"{last}" to "values-{last}",\n',
+             f'"{last}" to "values-{last}",\n                "qq" to "values-qq",\n'),
+            (screen, ".language_kk\n", ".language_kk\nimport com.alad1nks.startkmp.resources.language_qq\n"),
+            (screen, row.format("KAZAKH", "kk"), row.format("KAZAKH", "kk") + row.format("OTHER", "qq")),
             (str(RESOURCES / "values/languages.xml"), "</resources>",
-             '    <string name="language_de">Deutsch</string>\n</resources>'),
+             '    <string name="language_qq">Other</string>\n</resources>'),
         ):
             source = self.template / path
             original = source.read_text()
@@ -409,21 +416,21 @@ class SetupTest(unittest.TestCase):
             self.addCleanup(source.write_text, original)
             source.write_text(original.replace(old, new))
         for folder, filename in CATALOGS:
-            target = self.template / folder / "values-de"
+            target = self.template / folder / "values-qq"
             target.mkdir()
             self.addCleanup(shutil.rmtree, target)
             shutil.copy(self.template / folder / "values" / filename, target)
-        for codes, folders in (("all", ["values", "values-ru", "values-kk", "values-de"]), ("de", ["values"])):
+        for codes, folders in (("all", ["values", *(f"values-{code}" for code in [*LANGUAGES, "qq"][1:])]), ("qq", ["values"])):
             with self.subTest(languages=codes):
-                out = self.work / ("four-" + codes)
+                out = self.work / ("more-" + codes)
                 self.setup_project(*OPTIONS, "--languages", codes, "--output", out)
-                selected = ["en", "ru", "kk", "de"][-len(folders):]
+                selected = [*LANGUAGES, "qq"][-len(folders):]
                 mapping = (out / "resources/build.gradle.kts").read_text()
                 self.assertEqual(re.findall(r'^ +"(\w+)" to "([\w-]+)",$', mapping, re.M), list(zip(selected, folders)))
                 info = plistlib.loads((out / "iosApp/iosApp/Info.plist").read_bytes())
                 self.assertEqual(info["CFBundleLocalizations"], selected)
-                self.assertIn('GERMAN("de")', next(out.rglob("Language.kt")).read_text())
-                self.assertIn("Res.string.language_de", next(out.rglob("SettingsScreen.kt")).read_text())
+                self.assertIn('OTHER("qq")', next(out.rglob("Language.kt")).read_text())
+                self.assertIn("Res.string.language_qq", next(out.rglob("SettingsScreen.kt")).read_text())
 
     def test_long_names_fit_or_name_the_option_to_shorten(self):
         limit = int(re.search(r"^max_line_length = (\d+)$", (self.template / ".editorconfig").read_text(), re.M)[1])
@@ -444,6 +451,11 @@ class SetupTest(unittest.TestCase):
                                              "--output", target, success=False)
                 self.assertRegex(message, rf"\.kts?:\d+ has {limit + 1} columns, over the limit of {limit}: shorten {option}\n")
                 self.assertFalse(target.exists())
+        # A character that Kotlin escapes or stores as two code units counts twice.
+        for app in ("$" * 49, "\U0001f600" * 49):
+            message = self.setup_project("--non-interactive", *itertools.chain(*{**longest, "--app-name": app}.items()),
+                                         "--output", self.work / "too-long", success=False)
+            self.assertRegex(message, r": shorten --app-name\n")
         # A name that the long line holds only as a part of the package is not blamed.
         message = self.setup_project("--non-interactive", "--app-name", "aaaaaaaaaaaa", "--project-name", "aaaaaaaaaaaaa",
                                      "--package", "kz." + "a" * 53, "--output", self.work / "too-long", success=False)
@@ -557,7 +569,7 @@ class SetupTest(unittest.TestCase):
         self.assertIn("Dala-App.app", (out / "iosApp/iosApp.xcodeproj/project.pbxproj").read_text())
         info = plistlib.loads((out / "iosApp/iosApp/Info.plist").read_bytes())
         self.assertEqual(info["CFBundleDisplayName"], APP)
-        self.assertEqual(info["CFBundleLocalizations"], ["en", "ru", "kk"])
+        self.assertEqual(info["CFBundleLocalizations"], list(LANGUAGES))
         self.assertEqual(info["CFBundleURLTypes"], [{"CFBundleURLSchemes": ["kz.example.dala"]}])
         self.assertIn('android:scheme="kz.example.dala"', (out / "androidApp/src/main/AndroidManifest.xml").read_text())
         self.assertIn('"kz.example.dala://"', next(out.rglob("Navigator.kt")).read_text())
@@ -794,6 +806,17 @@ class SetupTest(unittest.TestCase):
         self.setup_project(*OPTIONS, "--output", link, success=False)
         self.assertTrue(link.is_symlink())
         self.assertFalse(link.exists())
+
+    def test_package_segments_avoid_folders_that_git_and_detekt_skip(self):
+        names = re.findall(r"^(?:\*\*/)?(\w+)/?$", (self.template / ".gitignore").read_text(), re.M)
+        names += re.findall(r'^ +"\*\*/(\w+)/\*\*",$', (self.template / "build.gradle.kts").read_text(), re.M)
+        names = {name for name in names if re.fullmatch("[a-z][a-z0-9]*", name)}
+        self.assertLessEqual({"build", "generated"}, names)
+        for name in sorted(names):
+            with self.subTest(segment=name):
+                message = self.setup_project(*OPTIONS, "--package", f"com.{name}.notes", "--dry-run", success=False)
+                self.assertRegex(message, rf"Avoid the package segments .*\b{name}\b")
+        self.setup_project(*OPTIONS, "--package", "com.example.builder", "--dry-run", "--output", self.work / "builder")
 
     def test_unsafe_template_input_fails_before_writing(self):
         target = self.work / "unsafe"

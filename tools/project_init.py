@@ -31,6 +31,8 @@ int interface is long native new null object package private protected public re
 static strictfp super switch synchronized this throw throws transient true try typealias
 typeof val var void volatile when while
 """.split())
+# Each package segment becomes a folder. Git, Detekt and checkLogCalls skip folders with these names.
+SKIPPED_FOLDERS = {"build", "captures", "generated", "xcuserdata"}
 
 
 @dataclass(frozen=True)
@@ -119,12 +121,14 @@ def configure(args):
         raise ValueError("Project name must start with a letter and use ASCII letters, digits or internal hyphens (max 80)")
     package = ask(args.package, "Base package (--package), e.g. com.example.myapp")
     parts = package.split(".")
-    if len(package) > 100 or len(parts) < 2 or any(
+    if len(parts) < 2 or any(
             not re.fullmatch("[a-z][a-z0-9]*", p) or p in KEYWORDS for p in parts
     ):
-        raise ValueError("Use at least two lowercase package segments, starting with letters, without keywords (max 100 characters)")
+        raise ValueError("Use at least two lowercase package segments, starting with letters, without keywords")
     if parts[0] in ("java", "kotlin", "android"):
         raise ValueError("Reserved package prefix")
+    if SKIPPED_FOLDERS.intersection(parts):
+        raise ValueError(f"Avoid the package segments {', '.join(sorted(SKIPPED_FOLDERS))}: Git or Detekt skips such folders")
     if any(OLD_NAMES.search(value) for value in (app, name, package)):
         raise ValueError("Choose new identifiers without template names")
     platforms = select(ask(args.platforms, f"Platforms ({','.join(TARGETS)})", "all"), TARGETS, "platforms")
@@ -386,7 +390,10 @@ def render(path, text, project):
         elif path.endswith("/AppScreenshotTest.kt") and project.languages != LANGUAGES:
             # The full interaction suite assumes every language row exists.
             full = text
-            text = resub(path, text, r"    @Test.*?(?=    @Test\n    fun homeCompact)", """    @Test
+            # Name the cases, so that a new one is never dropped with them.
+            cases = "".join(rf"    @Test\n    fun {case}\(\)(?:(?!    @Test\n).)*"
+                            for case in ("systemLight", "darkRussian", "lightKazakhWide", "restoreSystemDark"))
+            text = resub(path, text, cases + r"(?=    @Test\n    fun homeCompact\()", """    @Test
     fun systemLight() = checkScreen("system-light") {}
 
     @Test
@@ -457,10 +464,14 @@ def check_kotlin(path, text, project):
     for number, line in enumerate(text.splitlines(), 1):
         width = len(line.encode("utf-16-le")) // 2  # ktlint counts UTF-16 code units.
         if width > line_limit() and not line.startswith(("package ", "import ")):
-            # A name that occurs on this line only inside the package is not the option to shorten.
-            rest = line.replace(project.package, "")
-            long = " or ".join(flag for flag, value, old in inputs
-                               if value in (line if flag == "--package" else rest) and len(value) > len(old))
+            def occurs(name):
+                # A name that occurs on this line only inside a longer one is not the option to shorten.
+                rest = line
+                for _, value, _ in inputs:
+                    rest = rest.replace(value, "") if len(value) > len(name) else rest
+                return name in rest
+
+            long = " or ".join(flag for flag, value, old in inputs if len(value) > len(old) and occurs(value))
             raise ValueError(f"{path}:{number} has {width} columns, over the limit of {line_limit()}: "
                              f"shorten {long or 'the template line'}")
 
