@@ -143,7 +143,7 @@ def source_patterns(project):
         yield f".codex/agents/{agent}.toml"
     # plan() adds the copies of the shipped skills and roles that Claude Code reads.
     yield from (".claude/settings.json", ".github/ci/agent_mirrors.py")
-    yield from ("AGENTS.md", ".editorconfig", ".gitignore", "gradlew", "gradlew.bat", "gradle.properties",
+    yield from ("AGENTS.md", ".editorconfig", ".gitattributes", ".gitignore", "gradlew", "gradlew.bat", "gradle.properties",
                 "gradle/gradle-daemon-jvm.properties", "gradle/libs.versions.toml",
                 "gradle/wrapper/gradle-wrapper.jar", "gradle/wrapper/gradle-wrapper.properties",
                 "settings.gradle.kts", "build.gradle.kts", "config/detekt/detekt.yml", ".github/workflows/pr-checks.yml",
@@ -162,8 +162,7 @@ def source_patterns(project):
             sources[module] = ["commonMain", "jvmTest"]
         yield ".github/workflows/generate-screenshots.yml"
         yield ".agents/skills/screenshot-workflow/SKILL.md"
-        # A shell cannot read the hook with CRLF line endings, so its Git attributes travel with it.
-        yield from (HOOK, ".gitattributes")
+        yield HOOK
         if project.languages == LANGUAGES:
             yield "shared/src/jvmTest/screenshots/*.png"
     for module in project.modules:
@@ -515,8 +514,9 @@ def readme(project):
             "Review the role files before deciding whether to trust this project.\n\n"
             "Claude Code reads copies of the roles and skills under `.claude`. After a role or skill changes, run "
             "`python3 .github/ci/agent_mirrors.py` to rewrite them. PR checks fail while they differ. "
+            "Skills and roles of your own can live beside the copies. "
             "[.claude/settings.json](.claude/settings.json) asks before a push, a pull request, "
-            f"a workflow dispatch or a release{guards}. "
+            f"a workflow run or a release{guards}. "
             "These are guard rails against accidents, not a security boundary.\n\n"
             "See [architecture and navigation](docs/architecture.md) "
             "for entry points and [Settings](docs/settings.md) for a complete feature.\n\n"

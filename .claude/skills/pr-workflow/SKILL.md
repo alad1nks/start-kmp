@@ -3,6 +3,8 @@ name: pr-workflow
 description: Prepare a new task branch in start-kmp, continue work or prepare an authorized pull request.
 ---
 
+<!-- Copy of .agents/skills/pr-workflow/SKILL.md. Edit that file, then run python3 .github/ci/agent_mirrors.py. -->
+
 # Branch and PR workflow
 
 Subagents stay on the assigned branch and leave Git state to the lead. A read-only review

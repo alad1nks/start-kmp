@@ -188,7 +188,10 @@ class SetupTest(unittest.TestCase):
                 self.assertNotRegex(header[2], r":(?:\s|$)|\s#|[<>]")
                 self.assertTrue(text[header.end():].strip(), path)
             if path.startswith(".claude/skills/"):
-                self.assertEqual(text, (root / path.replace(".claude", ".agents", 1)).read_text(), path)
+                original = path.replace(".claude", ".agents", 1)
+                head, note, body = text.partition(f"\n<!-- Copy of {original}. Edit that file, then run python3 {MIRRORS}. -->\n")
+                self.assertTrue(note, path)
+                self.assertEqual(head + body, (root / original).read_text(), path)
             if source.suffix == ".toml" and sys.version_info >= (3, 11):
                 role = tomllib.loads(text)
                 self.assertEqual(role["name"], source.stem)
@@ -239,11 +242,10 @@ class SetupTest(unittest.TestCase):
         self.assertEqual(bool(named), desktop)
         for path in named:
             self.assertTrue((out / path).exists(), path)
-        for path in (HOOK, ".gitattributes"):
-            self.assertEqual((out / path).is_file(), desktop, path)
-            if desktop:
-                self.assertEqual((out / path).read_bytes(), (self.template / path).read_bytes(), path)
+        self.assertEqual((out / ".gitattributes").read_bytes(), (self.template / ".gitattributes").read_bytes())
+        self.assertEqual((out / HOOK).is_file(), desktop)
         if desktop:
+            self.assertEqual((out / HOOK).read_bytes(), (self.template / HOOK).read_bytes())
             self.assertIn(HOOK, named)
             self.assertEqual(subprocess.run(["sh", "-n", out / HOOK], capture_output=True).returncode, 0)
 

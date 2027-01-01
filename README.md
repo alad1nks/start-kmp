@@ -171,16 +171,16 @@ include a skill, [screenshot-workflow](.agents/skills/screenshot-workflow/SKILL.
 Claude Code looks for skills and roles in `.claude/`, not `.agents/` or `.codex/`. Edit them in
 [.agents/skills](.agents/skills) and [.codex/agents](.codex/agents), then run `python3 .github/ci/agent_mirrors.py`
 to rewrite the copies in `.claude/skills` and `.claude/agents`. `--check` only reports, and PR checks fail
-while the copies differ. Choose the Claude Code tools of a new role in `ROLE_TOOLS` in
-[agent_mirrors.py](.github/ci/agent_mirrors.py). No role may edit files.
-[.claude/settings.json](.claude/settings.json) asks before a push, PR, workflow dispatch or release,
+while the copies differ. Each copy names its source in a comment. The tool leaves every other skill and role
+there alone. Choose the Claude Code tools of a new shared role in `ROLE_TOOLS` in
+[agent_mirrors.py](.github/ci/agent_mirrors.py). No shared role may edit files.
+[.claude/settings.json](.claude/settings.json) asks before a push, PR, workflow run or release,
 denies reading signing files and editing reference screenshots, and runs a
 [hook](.claude/hooks/block-local-screenshots.sh) that blocks `GITHUB_ACTIONS` assignments and Roborazzi tasks.
 These are guard rails against accidents, not a security boundary.
 
-Every app gets the tool, the settings and a copy of each role and skill it includes. The hook, the screenshot rule
-and [.gitattributes](.gitattributes), which keeps the hook readable for a shell after a Windows checkout,
-ship only with Desktop.
+Every app gets the tool, the settings and a copy of each role and skill it includes. The hook and the screenshot
+rule ship only with Desktop. [.gitattributes](.gitattributes) keeps shell scripts readable after a Windows checkout.
 
 [setup.sh](setup.sh) runs [project_init.py](tools/project_init.py). Follow an input through these steps.
 
@@ -433,7 +433,7 @@ multiple merge bases and an empty diff all select the full suite. So does a manu
 | `build-jvm` | `:desktopApp:jar`, including the Desktop entry point |
 | `test-js` | `:core:storage:js:jsBrowserTest` in headless Chrome |
 | `build-js` | `:webApp:jsBrowserDistribution` and the `web-pr-<number>` static site without source maps |
-| `lint` | `detekt` with ktlint rules across the project |
+| `lint` | `agent_mirrors.py --check` for the Claude Code copies, then `detekt` with ktlint rules across the project |
 | `pr-ready` | Requires success for every job except explicitly allowed skips |
 
 `changes` must succeed. `project-init` (when present) has no condition, so it always runs.

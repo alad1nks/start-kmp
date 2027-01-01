@@ -3,6 +3,8 @@ name: template-maintenance
 description: Maintain setup.sh, generated project contents or platform selection when changing modules, resources, languages, instructions or CI in start-kmp.
 ---
 
+<!-- Copy of .agents/skills/template-maintenance/SKILL.md. Edit that file, then run python3 .github/ci/agent_mirrors.py. -->
+
 # Maintain standalone output
 
 1. Trace the changed input through the [maintenance map](../../../README.md#maintaining-the-template)

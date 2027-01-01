@@ -3,6 +3,8 @@ name: screenshot-workflow
 description: Diagnose Roborazzi differences, bootstrap a new repository or refresh intentional Desktop UI references in GitHub Actions.
 ---
 
+<!-- Copy of .agents/skills/screenshot-workflow/SKILL.md. Edit that file, then run python3 .github/ci/agent_mirrors.py. -->
+
 # Verify visual changes
 
 1. Inspect the [PR check](../../../.github/workflows/pr-checks.yml) and its **screenshots**
