@@ -16,7 +16,7 @@ RESOURCES = "resources/src/commonMain/composeResources"
 APP_AGENTS = ("explorer", "reviewer", "verifier")
 PREFERENCE_KEYS = ("dark_theme", "language")
 # Jobs that check the template itself. Every other job must belong to job_ids().
-TEMPLATE_ONLY_JOBS = {"project-init"}
+TEMPLATE_ONLY_JOBS = {"project-init", "generated-projects"}
 KEYWORDS = set("""
 abstract as assert boolean break byte case catch char class const continue default do double
 else enum extends false final finally float for fun goto if implements import in instanceof
@@ -436,7 +436,8 @@ def check_kotlin(path, text, project):
 
 def readme(project):
     instructions = {
-        "android": "Android — run `./gradlew :androidApp:assembleDebug` with Android SDK 37.1.",
+        "android": "Android — run `./gradlew :androidApp:assembleDebug` with Android SDK 37.1. "
+                   "`./gradlew testAndroidHostTest` runs the `commonTest` tests on the host JVM.",
         "ios": "iOS — set TEAM_ID in iosApp/Configuration/Config.xcconfig and open iosApp/iosApp.xcodeproj. "
                "Run `./gradlew :shared:iosSimulatorArm64Test` on an Apple silicon Mac with an iOS Simulator.",
         "desktop": "Desktop — run `./gradlew :desktopApp:run`. Run `./gradlew jvmTest` locally. "

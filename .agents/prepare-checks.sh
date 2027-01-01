@@ -83,7 +83,7 @@ run detekt detekt
 if selected desktop; then run desktop jvmTest :desktopApp:jar; fi
 if ! selected android; then :
 elif [ -n "${ANDROID_HOME:-}${ANDROID_SDK_ROOT:-}" ] || [ -f local.properties ]; then
-  run android :androidApp:assembleDebug
+  run android testAndroidHostTest :androidApp:assembleDebug
 else skipped=' android (no Android SDK configured)'; fi
 if selected web; then run web :webApp:jsBrowserDistribution; fi
 echo "prepare-checks: passed:${passed:- none}; failed:${failed:- none}; skipped:${skipped:- none}"

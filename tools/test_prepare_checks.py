@@ -1,16 +1,21 @@
-"""Keep the environment preparation script, its host list and the Copilot hook aligned with the build."""
+"""Keep the environment preparation script, its host list and the workflows that run it aligned with the build."""
 
 import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
+import textwrap
 import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / ".agents/prepare-checks.sh"
 WORKFLOW = ROOT / ".github/workflows/copilot-setup-steps.yml"
+CHECKS = ROOT / ".github/workflows/pr-checks.yml"
+sys.path.insert(0, str(ROOT / ".github/ci"))
+import pr_results
 
 
 class PrepareChecksTest(unittest.TestCase):
@@ -125,7 +130,8 @@ class PrepareChecksRunTest(unittest.TestCase):
     def test_a_failing_group_does_not_stop_the_others(self):
         _, result, calls = self.prepare(FAIL_TASK="jvmTest", ANDROID_HOME="/sdk")
         self.assertEqual(calls, ["unset help", "unset detekt", "unset jvmTest :desktopApp:jar",
-                                 "unset :androidApp:assembleDebug", "unset :webApp:jsBrowserDistribution"])
+                                 "unset testAndroidHostTest :androidApp:assembleDebug",
+                                 "unset :webApp:jsBrowserDistribution"])
         self.assertEqual(result.returncode, 1)
         self.assertIn("+ ./gradlew jvmTest :desktopApp:jar\n", result.stdout)
         self.assertEqual(result.stdout.splitlines()[-1],
@@ -134,7 +140,8 @@ class PrepareChecksRunTest(unittest.TestCase):
     def test_platforms_follow_modules_arguments_and_the_sdk(self):
         _, result, calls = self.prepare()
         self.assertEqual(result.returncode, 0)
-        self.assertNotIn("unset :androidApp:assembleDebug", calls)
+        self.assertEqual(calls, ["unset help", "unset detekt", "unset jvmTest :desktopApp:jar",
+                                 "unset :webApp:jsBrowserDistribution"])
         self.assertIn("skipped: android (no Android SDK configured)", result.stdout)
         _, result, calls = self.prepare(modules=("webApp",), ANDROID_SDK_ROOT="/sdk")
         self.assertEqual(calls, ["unset help", "unset detekt", "unset :webApp:jsBrowserDistribution"])
@@ -163,6 +170,96 @@ class PrepareChecksRunTest(unittest.TestCase):
         root, _, _ = self.prepare("--maven-central-mirror", GRADLE_USER_HOME=other.name)
         self.assertTrue(Path(other.name, "init.d/maven-central-mirror.init.gradle").is_file())
         self.assertFalse((root / "home").exists())
+
+
+class GeneratedProjectsTest(unittest.TestCase):
+    """The PR job that generates one project per matrix value and runs the script inside it. No build starts."""
+
+    @classmethod
+    def setUpClass(cls):
+        jobs = dict(re.findall(r"^  ([\w-]+):\n((?:    .*\n|\n)*)", CHECKS.read_text(), re.M))
+        cls.job, cls.lint = jobs["generated-projects"], jobs["lint"]
+        cls.projects = re.search(r"^        project: \[(.+)\]$", cls.job, re.M)[1].split(", ")
+        cls.generate, cls.check = map(textwrap.dedent, re.findall(r"^        run: \|\n((?: {10}.*\n)+)", cls.job, re.M))
+
+    def options(self, project):
+        """Run the generation step against a stub generator and return the options it received."""
+        with tempfile.TemporaryDirectory() as temp:
+            stub = Path(temp, "setup.sh")
+            stub.write_text('#!/bin/sh\nprintf "%s\\0" "$@" > arguments\n')
+            stub.chmod(0o755)
+            subprocess.run(["bash", "-e", "-c", self.generate], cwd=temp, check=True,
+                           env={**os.environ, "PROJECT": project, "RUNNER_TEMP": temp})
+            arguments = Path(temp, "arguments").read_text().split("\0")[:-1]
+        self.assertEqual((arguments[0], arguments[-2:]), ("--non-interactive", ["--output", f"{temp}/project"]))
+        return dict(zip(arguments[1:-2:2], arguments[2:-2:2]))
+
+    def plan(self, options):
+        """Let the generator validate the options and plan the project without writing it."""
+        with tempfile.TemporaryDirectory() as temp:
+            command = ["./setup.sh", "--non-interactive", "--dry-run", "--output", Path(temp, "project")]
+            return subprocess.run(command + [word for option in options.items() for word in option],
+                                  cwd=ROOT, capture_output=True, text=True)
+
+    def test_job_runs_the_script_with_the_setup_of_the_other_gradle_jobs(self):
+        steps = re.split(r"(?m)^(?=      - )", self.job)
+        self.assertEqual(steps[1:3], re.split(r"(?m)^(?=      - )", self.lint)[1:3])
+        self.assertIn("persist-credentials: false", steps[1])
+        self.assertRegex(steps[2], r"java-version: '21'\n\s+distribution: 'corretto'")
+        for line in ("    runs-on: ubuntu-latest\n", "      fail-fast: false\n"):
+            self.assertIn(line, self.job)
+        self.assertLessEqual(int(re.search(r"^    timeout-minutes: (\d+)$", self.job, re.M)[1]), 59)
+        self.assertNotRegex(self.job, r"(?i)permissions:|secrets|roborazzi|GITHUB_ACTIONS")
+        # Expressions stay out of the scripts. The matrix value arrives through the environment.
+        self.assertEqual(re.findall(r"^.*\$\{\{.*$", self.job, re.M),
+                         [re.search(r"^    if: .+$", self.lint, re.M)[0], "          PROJECT: ${{ matrix.project }}"])
+        # Without arguments the script checks every platform that the project has.
+        self.assertEqual(self.check.splitlines()[0],
+                         'sh "$RUNNER_TEMP/project/.agents/prepare-checks.sh" | tee "$RUNNER_TEMP/checks.log"')
+
+    def test_job_fails_when_the_script_fails_or_skips_a_platform(self):
+        # The pipe hides the status of the script unless the step names the shell, which sets pipefail.
+        self.assertIn("      - name: Check the project\n        shell: bash\n", self.job)
+        for summary, status, passes in (("passed: detekt android; failed: none; skipped: none", 0, True),
+                                        ("passed: detekt; failed: android; skipped: none", 1, False),
+                                        ("passed: detekt; failed: none; skipped: android (no Android SDK configured)",
+                                         0, False)):
+            with self.subTest(summary=summary), tempfile.TemporaryDirectory() as temp:
+                stub = Path(temp, "project/.agents/prepare-checks.sh")
+                stub.parent.mkdir(parents=True)
+                stub.write_text(f'echo "+ ./gradlew help"\necho "prepare-checks: {summary}"\nexit {status}\n')
+                shell = ["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c"]
+                result = subprocess.run(shell + [self.check], cwd=temp, capture_output=True, text=True,
+                                        env={**os.environ, "RUNNER_TEMP": temp})
+                self.assertEqual(result.returncode == 0, passes, result.stderr)
+                self.assertIn(f"prepare-checks: {summary}\n", result.stdout)
+
+    def test_projects_cover_every_platform_and_each_default_language(self):
+        chosen = {project: self.options(project) for project in self.projects}
+        self.assertEqual({project: (options["--platforms"], options["--languages"])
+                          for project, options in chosen.items()},
+                         {"android": ("android", "kk"), "desktop": ("desktop", "kk,ru"),
+                          "ios-web": ("ios,web", "en,ru"), "limits": ("all", "all")})
+        for project, options in chosen.items():
+            with self.subTest(project=project):
+                self.assertEqual(len(options), 5)
+                planned = self.plan(options)
+                self.assertEqual(planned.returncode, 0, planned.stderr)
+                # PR results prints the job name unchanged.
+                name = f"generated-projects ({project})"
+                self.assertIn(f"[`{name}`]", pr_results.job_table([{"name": name, "id": 1}], "https://example.org"))
+        # A name that needs escaping in Kotlin, XML and HTML reaches a project of every platform.
+        for project in ("android", "desktop", "ios-web"):
+            self.assertTrue(set('"$&') < set(chosen[project]["--app-name"]), project)
+            self.assertFalse(chosen[project]["--app-name"].isascii(), project)
+
+    def test_one_project_has_the_longest_names_the_generator_accepts(self):
+        options = self.options("limits")
+        for option in ("--app-name", "--project-name", "--package"):
+            with self.subTest(option=option):
+                planned = self.plan({**options, option: options[option] + "x"})
+                self.assertEqual(planned.returncode, 2, "Lengthen the name in pr-checks.yml: the limit has grown.")
+                self.assertIn(f"shorten {option}\n", planned.stderr)
 
 
 if __name__ == "__main__":

@@ -34,7 +34,7 @@ TEMPLATE_ONLY = {".agents/skills/pr-workflow/", ".agents/skills/template-mainten
                  "setup.sh", "tools/"}
 PRIVATE = (".git", "local.properties", "release-key.jks", ".env")
 PLATFORM_TERMS = {
-    "android": r"Android\b|androidApp|androidMain|assembleDebug|\bAGP\b|build-android",
+    "android": r"Android\b|androidApp|androidMain|assembleDebug|HostTest|\bAGP\b|build-android",
     "ios": r"\biOS\b|iosApp|iosMain|iosSimulator|Xcode|build-ios",
     "desktop": r"Desktop|jvm(?:Main|Test)|build-jvm|unit-tests|screenshot|roborazzi",
     "web": r"\bWeb\b|webApp|webMain|js(?:Main|Test|Browser)|localStorage|build-js|test-js|pr-results",
@@ -54,7 +54,10 @@ class PrReadyTest(unittest.TestCase):
     def test_only_selected_skips_are_allowed(self):
         jobs = check_jobs((ROOT / ".github/workflows/pr-checks.yml").read_text())
         ready = jobs.pop("pr-ready")
-        self.assertIn("project-init", jobs)
+        # The jobs of the template itself: one always runs and one runs whenever lint does.
+        self.assertNotRegex(jobs["project-init"], r"(?m)^    (?:if|needs):")
+        condition = re.compile(r"^    needs: changes\n(?:    #.*\n)*    if: (.+)$", re.M)
+        self.assertEqual(condition.findall(jobs["generated-projects"]), condition.findall(jobs["lint"]))
         self.assertCountEqual(dependencies(ready), jobs)
         self.assertIn("    if: always()\n", ready)
         self.assertIn("toJSON(needs)", ready)
@@ -79,14 +82,17 @@ class PrReadyTest(unittest.TestCase):
             return {"result": "success", "outputs": {"skip": skip}}
 
         docs = {name: {"result": "skipped"} for name in jobs if name not in ("changes", "project-init")}
-        self.assertTrue(passes({**success, **docs, "changes": selection(json.dumps(sorted(docs)))}))
+        rules = selection(json.dumps(sorted(docs.keys() - {"generated-projects"})))
+        self.assertTrue(passes({**success, **docs, "changes": rules}))
+        self.assertFalse(passes({**success, **docs, "changes": rules, "generated-projects": {"result": "failure"}}))
         allowed = {**success, "changes": selection('["build-ios"]'), "build-ios": {"result": "skipped"}}
         self.assertTrue(passes(allowed))
         for result in ("failure", "cancelled"):
             self.assertFalse(passes({**allowed, "build-ios": {"result": result}}))
-        for job in ("changes", "project-init", "lint"):
+        for job in ("changes", "project-init", "generated-projects", "lint"):
             self.assertFalse(passes({**allowed, job: {"result": "skipped"}}))
-        for invalid in ("", "null", "{}", '"build-ios"', '["changes"]', '["project-init"]', '["unknown"]'):
+        for invalid in ("", "null", "{}", '"build-ios"', '["changes"]', '["project-init"]', '["generated-projects"]',
+                        '["unknown"]'):
             self.assertFalse(passes({**success, "changes": selection(invalid)}))
 
     def test_disabled_main_ruleset(self):
@@ -543,6 +549,7 @@ class SetupTest(unittest.TestCase):
                     for path in ("README.md", "AGENTS.md"):
                         self.assertIn("./gradlew detekt --auto-correct --rerun", (out / path).read_text())
                     self.assertNotIn("project-init:", ci)
+                    self.assertNotIn("generated-projects", ci)
                     for platform, target in PLATFORMS.items():
                         enabled = platform in platforms
                         self.assertEqual((out / (platform + "App")).exists(), enabled)
@@ -566,6 +573,7 @@ class SetupTest(unittest.TestCase):
                     for token, platform in ((":desktopApp:jar", "desktop"), ("unit-tests:", "desktop"),
                                             ("CODE_SIGNING_ALLOWED=NO", "ios"), ("xcodebuild", "ios"),
                                             ("debug-apk-pr-", "android"), (":androidApp:assembleDebug", "android"),
+                                            ("./gradlew testAndroidHostTest ", "android"),
                                             (":webApp:jsBrowserDistribution", "web"), ("web-pr-", "web")):
                         self.assertEqual(token in ci, platform in platforms)
                     self.assertEqual(bool(list(out.rglob("AppPreferencesTest.kt"))), "web" in platforms)
@@ -578,6 +586,7 @@ class SetupTest(unittest.TestCase):
                     ios_command = "./gradlew :shared:iosSimulatorArm64Test"
                     self.assertEqual(unit_command in readme, "desktop" in platforms)
                     self.assertEqual(ios_command in readme, "ios" in platforms)
+                    self.assertEqual("`./gradlew testAndroidHostTest`" in readme, "android" in platforms)
                     self.assertEqual(ios_command in ci, "ios" in platforms)
                     if "ios" in platforms:
                         self.assertIn(ios_command, jobs["build-ios"])
@@ -617,6 +626,7 @@ class SetupTest(unittest.TestCase):
                                  "explorer.toml", "verifier.toml", "reviewer.toml"):
                         self.assertIn(rule, agents)
                     for platform, task in (("android", ":androidApp:assembleDebug"),
+                                           ("android", "`./gradlew testAndroidHostTest`"),
                                            ("ios", ":shared:iosSimulatorArm64Test"),
                                            ("desktop", ":desktopApp:jar"),
                                            ("web", ":webApp:jsBrowserDistribution"),

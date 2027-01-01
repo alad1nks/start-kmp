@@ -184,7 +184,9 @@ Run `python3 -m unittest discover -s tools` in a POSIX Git checkout (Python 3.11
 New untracked files can be missing even when running setup directly works. Include new inputs in
 the index before testing. The suite checks all 15 platform combinations, language subsets, a fourth language,
 module and source coverage, key prefixes, translation parity, instructions and CI selection.
-Build affected variants separately. Review runtime behavior and the accuracy of the guidance by hand.
+PR checks generate four projects and run their checks in `generated-projects`. Build other affected variants
+with `sh .agents/prepare-checks.sh` in the generated project. Review runtime behavior and the accuracy
+of the guidance by hand.
 
 ## Running and building
 
@@ -331,13 +333,17 @@ Run the tests locally from the project root.
 
 ```bash
 ./gradlew jvmTest
+./gradlew testAndroidHostTest  # Requires the Android SDK
 ./gradlew :shared:iosSimulatorArm64Test  # Requires an Apple silicon Mac with an iOS Simulator
 ./gradlew :core:storage:js:jsBrowserTest  # Requires Chrome or CHROME_BIN
 ```
 
 Gradle selects `jvmTest` in every subproject that defines it. New KMP modules with a
-`jvm()` target join the suite automatically. The navigation tests in `shared/src/commonTest`
-run on both the JVM and the iOS Simulator.
+`jvm()` target join the suite automatically. `testAndroidHostTest` does the same for modules
+that call `withHostTest` and runs their `commonTest` sources on the host JVM with the Android
+implementations. The navigation tests in `shared/src/commonTest` run on the JVM, the Android host
+and the iOS Simulator. The logger tests in `core/logger/src/commonTest` run on the JVM and the
+Android host. In a browser only the storage tests run.
 
 The JVM tests use isolated temporary DataStore files to check migration, failure recovery, selection,
 restoration across sessions and the return to system defaults. The resource test loads translations
@@ -377,8 +383,8 @@ JVM jobs use Amazon Corretto 21 to match `gradle/gradle-daemon-jvm.properties`.
 ### Which PR checks run
 
 Every PR gets a status, including documentation changes. The fast `changes` job and the
-template's `project-init` tests always run. Generated projects keep `changes` and only
-the jobs for their enabled platforms.
+template's `project-init` tests always run. The template's `generated-projects` job runs
+whenever `lint` does. Generated projects keep `changes` and only the jobs for their enabled platforms.
 
 | Changed files | Additional checks |
 | --- | --- |
@@ -401,9 +407,10 @@ multiple merge bases and an empty diff all select the full suite. So does a manu
 | --- | --- |
 | `changes` | Selects checks from the complete PR diff |
 | `project-init` | Generator, documentation, Skill and role tests plus offline tests for workflow permissions and secrets, screenshot publishing, check selection, PR reports and preview handling |
+| `generated-projects` | Generates four projects and runs [prepare-checks.sh](.agents/prepare-checks.sh) in each: Android alone, Desktop alone without English, iOS with Web, and all platforms with the longest names the generator accepts |
 | `unit-tests` | `./gradlew jvmTest -x :shared:jvmTest` runs the other modules' JVM tests without rendering screenshots |
 | `screenshots` | Runs the full `:shared:jvmTest` suite through Roborazzi and uploads the `screenshots` report even on failure |
-| `build-android` | `:androidApp:assembleDebug` and the `debug-apk-pr-<number>` artifact |
+| `build-android` | `testAndroidHostTest` for the `commonTest` sources, `:androidApp:assembleDebug` and the `debug-apk-pr-<number>` artifact |
 | `build-ios` | `:shared:iosSimulatorArm64Test` followed by an unsigned Debug build of the SwiftUI app and Kotlin framework for the iOS Simulator |
 | `build-jvm` | `:desktopApp:jar`, including the Desktop entry point |
 | `test-js` | `:core:storage:js:jsBrowserTest` in headless Chrome |
@@ -411,15 +418,21 @@ multiple merge bases and an empty diff all select the full suite. So does a manu
 | `lint` | `detekt` with ktlint rules across the project |
 | `pr-ready` | Requires success for every job except explicitly allowed skips |
 
-`changes` and `project-init` (when present) must succeed. The final `pr-ready` job accepts
-`skipped` only for conditional jobs listed in the JSON array `needs.changes.outputs.skip`.
-An empty array grants no skips. Missing or malformed output, unexpected skips, failures
-and cancellations fail the check. New jobs require success by default.
+`changes` must succeed. `project-init` (when present) has no condition, so it always runs.
+The final `pr-ready` job accepts `skipped` only for conditional jobs listed in the JSON array
+`needs.changes.outputs.skip`. A job without a selection rule, such as `generated-projects`,
+may be skipped only when that array lists `lint`. An empty array grants no skips. Missing or
+malformed output, unexpected skips, failures and cancellations fail the check.
+
+Each `generated-projects` run creates one project with `./setup.sh` under the runner's temporary
+directory and runs the script inside it: Detekt, then the local checks of every platform the project has.
+A skipped platform fails the run. The script never renders screenshots, and Linux cannot build the
+iOS app, so Detekt alone covers the iOS sources. The step **Generate the project** lists the options of each project.
 
 The final job uses `always()` so a failure, cancellation or skip in a dependency cannot
 silently skip the verdict. Its log lists each job and result. Keep every other job in
 its direct `needs` list. The generator rebuilds that list for the selected platforms,
-omitting `project-init`. Run `python3 -m unittest discover -s tools` to test the verdict,
+omitting `project-init` and `generated-projects`. Run `python3 -m unittest discover -s tools` to test the verdict,
 dependency lists for all 15 platform combinations and the disabled ruleset.
 
 Download artifacts from the Actions run while signed in. Retention is 14 days.

@@ -3,7 +3,8 @@ name: PR checks
 on:
   pull_request:
     branches: [ main, master ]
-  # Generate screenshots starts this for the commit it pushes. A manual run has no base and runs every check.
+  # A manual run has no base and runs every check.
+  # Generate screenshots, where the project has it, starts one for the commit it pushes.
   workflow_dispatch:
 
 permissions:
@@ -45,6 +46,53 @@ jobs:
         with:
           persist-credentials: false
       - run: python3 -m unittest discover -s tools
+
+  generated-projects:
+    needs: changes
+    # Runs whenever lint does. The selection rules ship to generated projects, which lack this job.
+    if: ${{ !contains(fromJSON(needs.changes.outputs.skip || '[]'), 'lint') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [android, desktop, ios-web, limits]
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6.3.0
+        with:
+          java-version: '21'
+          distribution: 'corretto'
+      - name: Generate the project
+        env:
+          PROJECT: ${{ matrix.project }}
+        run: |
+          # The display name needs escaping in Kotlin, XML and HTML.
+          app='Дала & "Tea" $5' name=demo package=com.example.demo languages=all
+          case "$PROJECT" in
+            android) platforms=android languages=kk ;;
+            # Without English the next language supplies the default resources.
+            desktop) platforms=desktop languages=kk,ru ;;
+            # Linux cannot build iOS. Detekt still checks the iOS sources.
+            ios-web) platforms=ios,web languages=en,ru ;;
+            # The longest names that keep every generated line within the limit.
+            limits)
+              platforms=all
+              app='A display name of exactly ninety-seven characters, the most that the Desktop window title allows.'
+              name=limits-project-name-of-exactly-fifty-three-characters
+              package=com.example.limits.apackageofexactlyfiftyfivecharacters ;;
+          esac
+          ./setup.sh --non-interactive --app-name "$app" --project-name "$name" --package "$package" \
+            --platforms "$platforms" --languages "$languages" --output "$RUNNER_TEMP/project"
+      # Detekt, then the local checks of each platform the project has. The script never renders screenshots.
+      - name: Check the project
+        shell: bash
+        run: |
+          sh "$RUNNER_TEMP/project/.agents/prepare-checks.sh" | tee "$RUNNER_TEMP/checks.log"
+          # Without an Android SDK the script skips that platform and still succeeds.
+          grep -q 'skipped: none$' "$RUNNER_TEMP/checks.log"
 
   screenshots:
     needs: changes
@@ -132,7 +180,8 @@ jobs:
         with:
           java-version: '21'
           distribution: 'corretto'
-      - run: ./gradlew :androidApp:assembleDebug
+      # The host tests run the commonTest sources against the Android implementations.
+      - run: ./gradlew testAndroidHostTest :androidApp:assembleDebug
       - uses: actions/upload-artifact@v7.0.2
         with:
           name: debug-apk-pr-${{ github.event.pull_request.number || 'manual' }}
@@ -222,7 +271,7 @@ jobs:
 
   pr-ready:
     if: always()
-    needs: [changes, project-init, screenshots, unit-tests, test-js, build-android, build-ios, build-js, build-jvm, lint]
+    needs: [changes, project-init, generated-projects, screenshots, unit-tests, test-js, build-android, build-ios, build-js, build-jvm, lint]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: {}
@@ -246,7 +295,8 @@ jobs:
           if not isinstance(skip, list) or not set(skip) <= conditional & checks.keys():
               raise SystemExit("Invalid list of allowed skips")
           for job, check in checks.items():
-              if check["result"] == "skipped" and job in skip:
+              # A job without a selection rule may be skipped only together with lint.
+              if check["result"] == "skipped" and (job if job in conditional else "lint") in skip:
                   continue
               if check["result"] != "success":
                   raise SystemExit(f"Unexpected result for {job}")

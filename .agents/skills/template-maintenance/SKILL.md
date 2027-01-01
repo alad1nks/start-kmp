@@ -21,5 +21,6 @@ description: Maintain setup.sh, generated project contents or platform selection
    [final verdict](../../../.github/workflows/pr-checks.yml). Keep the direct needs list complete.
 5. The setup tests copy only tracked files, so have the lead stage new inputs with `git add <paths>`
    first. Run `python3 -m unittest discover -s tools`. Generate an example outside the checkout with
-   `./setup.sh`, inspect its diff against expectations and run affected builds from that directory.
-   Report selections, files, checks and unbuilt targets.
+   `./setup.sh`, inspect its diff against expectations and run `sh .agents/prepare-checks.sh` there.
+   PR checks do the same for the four projects of `generated-projects`. Report selections, files,
+   checks and unbuilt targets.

@@ -51,6 +51,7 @@ the checks once. Its header lists the hosts a build needs.
 <!-- endif -->
 <!-- if android -->
 - Android — `./gradlew :androidApp:assembleDebug` with the SDK installed.
+  `./gradlew testAndroidHostTest` runs the `commonTest` tests on the host JVM.
 <!-- endif -->
 <!-- if ios -->
 - iOS — `./gradlew :shared:iosSimulatorArm64Test` on an Apple silicon Mac with an iOS Simulator.
