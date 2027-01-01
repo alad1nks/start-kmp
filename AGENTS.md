@@ -37,6 +37,10 @@ Restrict the following APIs to platform log sinks, even when no import is needed
 ## Choose checks from the root
 
 Use `.\gradlew.bat` on Windows. Report commands, actual results and remaining gaps.
+If Gradle cannot start or resolve dependencies, report the exact error and keep the daemon JVM criteria,
+the repositories and the wrapper unchanged. A refusal by a network proxy or an HTTP 429 is an environment
+problem, not a project defect. `sh .agents/prepare-checks.sh` prepares a fresh environment by running
+the checks once. Its header lists the hosts a build needs.
 
 - Kotlin and Gradle Kotlin DSL — `./gradlew detekt`. For supported fixes use
   `./gradlew detekt --auto-correct --rerun`, review the diff and rerun the check.

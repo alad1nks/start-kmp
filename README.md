@@ -60,6 +60,21 @@ Git and an installed JDK are required. Gradle daemon JVM criteria are defined in
 If a matching JVM is unavailable, Gradle can download it using the URLs in that file; the first build needs network access.
 The Android setting `jvmTarget = JVM_11` controls bytecode compatibility, not the JVM used to run Gradle.
 
+A JDK 21 from another vendor is not accepted for the daemon, also not through `JAVA_HOME`: Gradle then
+downloads the Amazon JDK. The header of [.agents/prepare-checks.sh](.agents/prepare-checks.sh) is the
+single list of hosts a build needs, with the Web-only ones marked.
+
+To prepare a restricted or cloud environment, allow those hosts and run `sh .agents/prepare-checks.sh`
+as its setup step: in the setup script of a cloud environment, or through
+[copilot-setup-steps.yml](.github/workflows/copilot-setup-steps.yml) for the GitHub Copilot coding agent.
+The script runs `./gradlew help`, `detekt` and the local checks of each platform present, skips Android
+without a configured SDK and never renders screenshots. Pass `desktop`, `android` or `web` to narrow the run.
+
+Maven Central may answer HTTP 429 (Too Many Requests) to shared outbound addresses such as cloud sandboxes.
+In a disposable environment add `--maven-central-mirror`: it writes a user-level Gradle init script that
+resolves Maven Central from its Google-hosted mirror. After a successful preparation
+`./gradlew --offline detekt` and `./gradlew --offline jvmTest` run without network access.
+
 For Android, install Android SDK Platform 37.1 and configure the SDK path in Android Studio
 or through `sdk.dir` in a local `local.properties` file, which is excluded from Git.
 For iOS, use macOS and Xcode with an SDK that supports the project's deployment target.
@@ -493,6 +508,7 @@ for this repository. The report works without hosting credentials.
 | [build-and-deploy.yml](.github/workflows/build-and-deploy.yml) | Manual run on any branch | Publish the signed APK to `startkmp/<branch>/startkmp.apk` in `alad1nks/alad1nks.github.io` |
 | [create-release-mobile.yml](.github/workflows/create-release-mobile.yml) | Manual run on `main` | Create the next version branch and start Release mobile |
 | [release-mobile.yml](.github/workflows/release-mobile.yml) | Dispatch on `release-mobile/X.Y` | Publish signed APK and AAB files and upload the iOS app to TestFlight |
+| [copilot-setup-steps.yml](.github/workflows/copilot-setup-steps.yml) | GitHub Copilot coding agent, a manual run or a PR that changes it or the script | Run [prepare-checks.sh](.agents/prepare-checks.sh) so the agent starts with the wrapper, the JDK and warm caches |
 
 **Generate screenshots** records, cleans and verifies in a job with a read-only token and no stored
 credentials. A second job without Gradle takes `shared/src/jvmTest/screenshots/` as an artifact.

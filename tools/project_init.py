@@ -134,7 +134,8 @@ def source_patterns(project):
                 "gradle/gradle-daemon-jvm.properties", "gradle/libs.versions.toml",
                 "gradle/wrapper/gradle-wrapper.jar", "gradle/wrapper/gradle-wrapper.properties",
                 "settings.gradle.kts", "build.gradle.kts", "config/detekt/detekt.yml", ".github/workflows/pr-checks.yml",
-                ".github/ci/affected_checks.py", ".github/dependabot.yml", f"{RESOURCES}/values/languages.xml")
+                ".github/ci/affected_checks.py", ".github/dependabot.yml", f"{RESOURCES}/values/languages.xml",
+                ".agents/prepare-checks.sh", ".github/workflows/copilot-setup-steps.yml")
     sources = {"androidApp": ["main", "debug"], "desktopApp": ["main"], "webApp": ["webMain"],
                "core/storage/js": ["jsMain", "jsTest"]}
     targets = [TARGETS[p] + "Main" for p in project.platforms]

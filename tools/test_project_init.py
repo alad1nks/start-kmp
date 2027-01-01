@@ -145,7 +145,7 @@ class SetupTest(unittest.TestCase):
         skills = {"pr-workflow", "template-maintenance"} if template else set()
         if "desktop" in platforms:
             skills.add("screenshot-workflow")
-        expected = {"docs/architecture.md", "docs/settings.md"}
+        expected = {"docs/architecture.md", "docs/settings.md", ".agents/prepare-checks.sh"}
         expected.update(f".agents/skills/{name}/SKILL.md" for name in skills)
         expected.update(f".codex/agents/{name}.toml" for name in ROLES)
         actual = {p.relative_to(root).as_posix() for folder in (".agents", ".codex", "docs")
@@ -155,7 +155,7 @@ class SetupTest(unittest.TestCase):
             self.assertEqual({p.parent.name for p in (root / ".agents/skills").glob("*/SKILL.md")}, skills)
         else:
             self.assertEqual(actual, expected)
-            self.assertEqual((root / ".agents").exists(), "desktop" in platforms)
+            self.assertEqual((root / ".agents/skills").exists(), "desktop" in platforms)
         for path in sorted(expected | {"README.md", "AGENTS.md"}):
             source = root / path
             text = source.read_text()
@@ -176,9 +176,10 @@ class SetupTest(unittest.TestCase):
                 self.assertNotIn("model", role)
                 self.assertNotIn("sandbox_mode", role)
                 self.assertNotIn("approval_policy", role)
-            if source.suffix == ".toml" and not template:
+            if source.suffix in (".toml", ".sh") and not template:
                 self.assertEqual(source.read_bytes(), (self.template / path).read_bytes(), path)
-            if template:
+            # The script names every platform and decides what to run from the folders present.
+            if template or source.suffix == ".sh":
                 continue
             self.assertNotRegex(text, r"(?i)<!-- (?:if|endif)|start-?kmp|alad1nks|setup\.sh|project[_-]init|"
                                       r"pr-workflow|template-maintenance|unittest discover -s tools|"
@@ -516,7 +517,7 @@ class SetupTest(unittest.TestCase):
                             self.assertIn(f"fromJSON(needs.changes.outputs.skip || '[]'), '{job}'", body)
                     self.assertEqual("comparison.html" in (out / "README.md").read_text(),
                                      {"desktop", "web"}.issubset(platforms))
-                    expected = {"pr-checks.yml"}
+                    expected = {"pr-checks.yml", "copilot-setup-steps.yml"}
                     if "web" in platforms:
                         expected.add("pr-results.yml")
                     for script in ("pr_results.py", "preview.py", "screenshot_report.py"):
