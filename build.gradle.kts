@@ -22,10 +22,59 @@ detekt {
     config.setFrom("config/detekt/detekt.yml")
 }
 
+// Build outputs, caches and the checkouts that Claude Code keeps for parallel agents.
+val skippedFiles =
+    listOf(
+        "**/build/**",
+        "**/generated/**",
+        "**/.gradle/**",
+        "**/.kotlin/**",
+        "**/node_modules/**",
+        "**/.claude/worktrees/**",
+    )
+
+// Detekt runs without type resolution and cannot see log calls that need no import, so this task scans the text.
+// It skips comment lines and member calls like writer.print(). It does report a match inside a string literal.
+// It does not follow aliases, reflection or a call split across lines. Keep the sink exclusion aligned with detekt.yml.
+val checkLogCalls =
+    tasks.register("checkLogCalls") {
+        val root = rootDir
+        val sources =
+            fileTree(root) {
+                include("**/src/**/*.kt")
+                exclude(skippedFiles + "**/core/logger/src/*Main/kotlin/**/PlatformLogSink.*.kt")
+            }
+        inputs.files(sources).withPathSensitivity(PathSensitivity.RELATIVE)
+        outputs.upToDateWhen { true }
+        doLast {
+            val call =
+                Regex(
+                    """(?<![\w.])(?<!fun )(?:print(?:ln)?\s*\(|::print(?:ln)?\b)|\b(?:NSLogv?|printStackTrace)\s*\(""" +
+                        """|\bconsole\s*\.\s*(?:log|info|warn|error|debug)\b""" +
+                        """|\bLog\s*\.\s*(?:v|d|i|w|e|wtf|println)\s*\(""" +
+                        """|\b(?:System\.(?:out|err)|kotlin\.io\.print(?:ln)?)\b""",
+                )
+            val hits =
+                sources.files.sorted().flatMap { file ->
+                    file.readLines().mapIndexedNotNull { index, line ->
+                        val code = line.trim()
+                        val comment = code.startsWith("//") || code.startsWith("/*") || code.startsWith("*")
+                        val path = file.relativeTo(root).invariantSeparatorsPath
+                        "$path:${index + 1}: $code".takeIf { !comment && call.containsMatchIn(code) }
+                    }
+                }
+            if (hits.isNotEmpty()) {
+                val advice = "Inject Logger from :core:logger instead of calling a platform log API"
+                throw GradleException("$advice (${hits.size}):\n" + hits.joinToString("\n"))
+            }
+        }
+    }
+
 tasks.named<Detekt>("detekt") {
+    dependsOn(checkLogCalls)
     setSource(fileTree(rootDir))
     include("**/*.kt", "**/*.kts")
-    exclude("**/build/**", "**/generated/**", "**/.gradle/**", "**/.kotlin/**", "**/node_modules/**")
+    exclude(skippedFiles)
 }
 
 // Production code follows shared -> feature -> domain -> data -> storage.

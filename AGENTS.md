@@ -21,6 +21,7 @@ truth: keep working code as it is and report the mismatch.
 Inject `Logger` from `:core:logger` through Koin. Keep tokens, passwords and personal data out of
 messages and attached exceptions. Leave release logging disabled unless explicitly requested.
 Restrict the following APIs to platform log sinks, even when no import is needed.
+`./gradlew detekt` runs `checkLogCalls`, which fails on such calls in `src` outside the sinks.
 
 - `println` on all targets
 <!-- if android -->

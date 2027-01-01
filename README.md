@@ -304,7 +304,8 @@ the default version in `App.kt` (1.0.0). Keep it aligned with the Desktop packag
 Run Detekt from the root to check Kotlin across all platforms, including tests and Gradle Kotlin
 scripts. The second command applies supported fixes in place. Use `--rerun` so Gradle always
 executes the fixes, even when it has a cached report for the same input. Review the diff and run
-the check again.
+the check again. The same command runs `checkLogCalls`, which fails on `println`, `console.log`
+and similar calls outside the platform log sinks.
 
 The official ktlint wrapper takes its settings from [detekt.yml](config/detekt/detekt.yml).
 Keep the formatting rules and Compose and test naming exceptions in sync with [.editorconfig](.editorconfig).

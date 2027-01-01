@@ -47,9 +47,11 @@ data to access storage. Data can access only the common storage module and canno
 on domain. Storage cannot depend on data or domain.
 This covers KMP `*Main*` configurations. Integration tests can use concrete implementations.
 
-[Detekt](../config/detekt/detekt.yml) rejects explicit imports of the listed logging APIs
-outside platform sinks. During review, check implicit
-calls like `println`, fully qualified calls, sensitive payloads and release settings.
+`./gradlew detekt` rejects the listed logging APIs outside platform sinks.
+[Detekt](../config/detekt/detekt.yml) rejects explicit imports, and `checkLogCalls` in the root
+[build script](../build.gradle.kts) scans `src` for calls that need no import, such as `println` and
+`printStackTrace`, also when fully qualified. The scan reads text, so during review check aliases,
+reflection, sensitive payloads and release settings.
 Check transitive dependencies and Koin resolution at startup as well. See the
 [PR jobs](../.github/workflows/pr-checks.yml) for build and test commands and `pr-ready` for their verdict.
 
