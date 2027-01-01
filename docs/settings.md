@@ -53,8 +53,8 @@ Keep translation keys identical across locales and align `Language` with the pic
   follow the [screenshot workflow](../.agents/skills/screenshot-workflow/SKILL.md).
 <!-- endif -->
 <!-- if template -->
-- Template — skip the iOS item: the generator writes both lists. Add the code to `LANGUAGES`, the prompt,
-  the `--languages` help and the per-code entries of `render` in [project_init.py](../tools/project_init.py).
+- Template — skip the iOS item: the generator writes both lists. Add the code to `LANGUAGES` in
+  [project_init.py](../tools/project_init.py): the prompt, the help and the constant names follow it.
 - Template — `LANGUAGES` and the expected lists in [test_project_init.py](../tools/test_project_init.py),
   then the language lists in [README](../README.md).
 

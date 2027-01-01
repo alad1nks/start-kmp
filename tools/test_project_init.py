@@ -225,12 +225,19 @@ class SetupTest(unittest.TestCase):
             ("feature/settings/build.gradle.kts", "", "\ndependencies {\n    androidRuntimeClasspath(libs.compose.uiTooling)\n}\n",
              mobile, "androidRuntimeClasspath remains without android"),
             ("core/model/build.gradle.kts", "    android {\n", "    android { // library\n", mobile,
-             "android remains without android"),
+             "android remains without android in 'android { // library'"),
+            ("core/model/build.gradle.kts", "    android {\n", "    android { // library\n",
+             (*mobile, "--package", "kz.android.dala"), "android remains without android in 'android { // library'"),
             ("core/model/build.gradle.kts", "    js {\n", "    js(IR) {\n", mobile, "js remains without web"),
             ("core/model/build.gradle.kts", "    iosArm64()\n", "    iosArm64()\n\n", desktop, "iosArm64 remains without ios"),
             ("shared/build.gradle.kts", "\ndependencies {\n", "\ndependencies { // debug\n", mobile, "matched 0 times"),
             ("shared/build.gradle.kts", "    listOf(\n", "    listOf( // devices\n", desktop, "matched 0 times"),
-            ("resources/build.gradle.kts", 'mapOf("en" to "values", ', 'mapOf(\n            "en" to "values", ', (), "mapOf"),
+            ("shared/build.gradle.kts", '\nroborazzi {\n    outputDir.set(layout.projectDirectory.dir("src/jvmTest/screenshots"))',
+             '\nval references = "src/jvm" + "Test/screenshots"\n\nroborazzi { // references\n'
+             "    outputDir.set(layout.projectDirectory.dir(references))", mobile, "matched 0 times, expected 1"),
+            ("resources/build.gradle.kts", '                "kk" to "values-kk",\n', "", (), '"kk" to "values-kk"'),
+            ("resources/build.gradle.kts", '"en" to "values",\n                "ru"', '"en" to "values", "ru"', (),
+             "mapOf"),
             ("gradle/libs.versions.toml", 'agp = "', 'androidGradlePlugin = "', mobile, "no entry starts with 'agp '"),
             ("gradle.properties", "", "\norg.gradle.parallel=true\n", (), "android.* properties after #Android"),
             ("gradle.properties", "#Android\n", "# Android\n", (), "android.* properties after #Android"),
@@ -297,6 +304,29 @@ class SetupTest(unittest.TestCase):
                 self.assertFalse(target.exists())
         self.setup_project(*OPTIONS, "--output", target, "--dry-run")
 
+    def test_template_edits_and_packages_that_only_resemble_leftovers_pass(self):
+        # A toolchain call is not a target, and text before the first job belongs to no job.
+        for path, old, new in (
+            ("core/model/build.gradle.kts", "kotlin {\n", "kotlin {\n    jvmToolchain(21)\n"),
+            (".github/workflows/pr-checks.yml", "jobs:\n", "jobs:\n\n  # Selection comes first.\n"),
+        ):
+            source = self.template / path
+            original = source.read_text()
+            self.assertEqual(original.count(old), 1, path)
+            self.addCleanup(source.write_text, original)
+            source.write_text(original.replace(old, new))
+        out = self.work / "resembling"
+        self.setup_project(*OPTIONS, "--platforms", "android", "--output", out)
+        self.assertIn("    jvmToolchain(21)\n", (out / "core/model/build.gradle.kts").read_text())
+        self.assertIn("\njobs:\n  changes:\n", (out / ".github/workflows/pr-checks.yml").read_text())
+        # A package segment may equal the Gradle target of a platform the project leaves out.
+        for package, platforms in (("com.example.js", "android,ios,desktop"), ("com.example.ios", "android"),
+                                   ("com.example.jvm", "android,web"), ("com.example.android", "desktop"),
+                                   ("com.js.app", "android"), ("io.jvm.tools", "ios"), ("js.ios.jvm", "web")):
+            with self.subTest(package=package, platforms=platforms):
+                self.setup_project("--non-interactive", "--app-name", "Dala", "--project-name", "dala", "--package", package,
+                                   "--platforms", platforms, "--output", self.work / "segment", "--dry-run")
+
     def test_languages_have_one_list(self):
         source = self.template / "tools/project_init.py"
         original = source.read_text()
@@ -304,6 +334,44 @@ class SetupTest(unittest.TestCase):
         source.write_text(original.replace('LANGUAGES = ("en", "ru", "kk")', 'LANGUAGES = ("en", "ru", "kk", "de")'))
         self.assertIn("comma-separated en,ru,kk,de (default all)", self.setup_project("--help"))
         self.assertIn("Languages (en,ru,kk,de) [all]", self.setup_project(answers="A\nb\nkz.example\n\n\n", success=False))
+
+    def test_fourth_language_needs_one_line_in_each_list(self):
+        # The template items of "Add a language" in docs/settings.md, applied for German.
+        kotlin = f"src/commonMain/kotlin/{SOURCES}"
+        screen = f"feature/settings/{kotlin}/feature/settings/SettingsScreen.kt"
+        row = "                        Language.{} to Res.string.language_{},\n"
+        for path, old, new in (
+            ("tools/project_init.py", '("en", "ru", "kk")', '("en", "ru", "kk", "de")'),
+            (f"core/model/{kotlin}/core/model/Language.kt", '    KAZAKH("kk"),\n',
+             '    KAZAKH("kk"),\n    GERMAN("de"),\n'),
+            ("resources/build.gradle.kts", '"kk" to "values-kk",\n',
+             '"kk" to "values-kk",\n                "de" to "values-de",\n'),
+            (screen, ".language_kk\n", ".language_kk\nimport com.alad1nks.startkmp.resources.language_de\n"),
+            (screen, row.format("KAZAKH", "kk"), row.format("KAZAKH", "kk") + row.format("GERMAN", "de")),
+            (str(RESOURCES / "values/languages.xml"), "</resources>",
+             '    <string name="language_de">Deutsch</string>\n</resources>'),
+        ):
+            source = self.template / path
+            original = source.read_text()
+            self.assertEqual(original.count(old), 1, path)
+            self.addCleanup(source.write_text, original)
+            source.write_text(original.replace(old, new))
+        for folder, filename in CATALOGS:
+            target = self.template / folder / "values-de"
+            target.mkdir()
+            self.addCleanup(shutil.rmtree, target)
+            shutil.copy(self.template / folder / "values" / filename, target)
+        for codes, folders in (("all", ["values", "values-ru", "values-kk", "values-de"]), ("de", ["values"])):
+            with self.subTest(languages=codes):
+                out = self.work / ("four-" + codes)
+                self.setup_project(*OPTIONS, "--languages", codes, "--output", out)
+                selected = ["en", "ru", "kk", "de"][-len(folders):]
+                mapping = (out / "resources/build.gradle.kts").read_text()
+                self.assertEqual(re.findall(r'^ +"(\w+)" to "([\w-]+)",$', mapping, re.M), list(zip(selected, folders)))
+                info = plistlib.loads((out / "iosApp/iosApp/Info.plist").read_bytes())
+                self.assertEqual(info["CFBundleLocalizations"], selected)
+                self.assertIn('GERMAN("de")', next(out.rglob("Language.kt")).read_text())
+                self.assertIn("Res.string.language_de", next(out.rglob("SettingsScreen.kt")).read_text())
 
     def test_long_names_fit_or_name_the_option_to_shorten(self):
         limit = int(re.search(r"^max_line_length = (\d+)$", (self.template / ".editorconfig").read_text(), re.M)[1])
@@ -319,10 +387,26 @@ class SetupTest(unittest.TestCase):
         for option, value in longest.items():
             with self.subTest(option=option):
                 names = {**longest, option: value + "a"}
+                target = self.work / ("too-long" + option)
                 message = self.setup_project("--non-interactive", *itertools.chain(*names.items()),
-                                             "--output", self.work / "too-long", success=False)
+                                             "--output", target, success=False)
                 self.assertRegex(message, rf"\.kts?:\d+ has {limit + 1} columns, over the limit of {limit}: shorten {option}\n")
-                self.assertFalse((self.work / "too-long").exists())
+                self.assertFalse(target.exists())
+        # A name that the long line holds only as a part of the package is not blamed.
+        message = self.setup_project("--non-interactive", "--app-name", "aaaaaaaaaaaa", "--project-name", "aaaaaaaaaaaaa",
+                                     "--package", "kz." + "a" * 53, "--output", self.work / "too-long", success=False)
+        self.assertRegex(message, r": shorten --package\n")
+        # The limits that README gives for projects without Desktop.
+        for platforms, option, length in (("android", "--package", 75), ("ios", "--package", 80),
+                                          ("web", "--package", 80), ("web", "--project-name", 80),
+                                          ("android,ios,web", "--project-name", 53)):
+            for extra in (0, 1):
+                with self.subTest(platforms=platforms, option=option, length=length + extra):
+                    names = {"--app-name": "Dala", "--project-name": "dala", "--package": "kz.example.dala"}
+                    prefix = "kz." if option == "--package" else ""
+                    names[option] = prefix + "a" * (length + extra - len(prefix))
+                    self.setup_project("--non-interactive", *itertools.chain(*names.items()), "--platforms", platforms,
+                                       "--output", self.work / "limit", "--dry-run", success=not extra)
 
     def test_full_project_includes_modules_sources_and_namespaced_keys(self):
         out = self.work / "full"
@@ -570,7 +654,8 @@ class SetupTest(unittest.TestCase):
             picker = next(out.rglob("SettingsScreen.kt")).read_text()
             labels = (out / RESOURCES / "values/languages.xml").read_text()
             mapping = (out / "resources/build.gradle.kts").read_text()
-            self.assertIn(f'"{selected[0]}" to "values"', mapping)
+            folders = ["values", *("values-" + code for code in selected[1:])]
+            self.assertEqual(re.findall(r'^ +"(\w+)" to "([\w-]+)",$', mapping, re.M), list(zip(selected, folders)))
             self.assertIn(f'"{selected[0]}_$key"', next(out.rglob("AppResource.kt")).read_text())
             for code in LANGUAGES:
                 self.assertEqual(f"Res.string.language_{code}" in picker, code in selected)

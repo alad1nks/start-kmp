@@ -191,10 +191,10 @@ def gradle(path, text, project):
         nonlocal text
         headers = len(re.findall(r"^ *" + re.escape(header) + "$", text, re.M))
         text = resub(path, text, r"^( *)" + re.escape(header) + r"\n.*?^\1}\n", "",
-                     count=max(headers, required), flags=re.M | re.S)
+                     count=max(headers, int(required)), flags=re.M | re.S)
 
-    # The three line removals below may match nothing in a script without that target.
-    # The scan at the end rejects any target they leave behind.
+    # The line removals below may match nothing in a script without that target.
+    # The scan at the end rejects any target they leave behind. It does not know Roborazzi, whose block must match.
     if "android" not in project.platforms:
         text = re.sub(r"^.*(?:libs\.plugins\.android|import org\.jetbrains\.kotlin\.gradle\.dsl\.JvmTarget).*\n",
                       "", text, flags=re.M)
@@ -208,23 +208,30 @@ def gradle(path, text, project):
     if "desktop" not in project.platforms:
         text = re.sub(r"^.*(?:libs\.plugins\.(?:kotlinJvm|roborazzi)|jvm\(\)).*\n", "", text, flags=re.M)
         drop_block("jvmTest.dependencies {")
-        drop_block("roborazzi {")
+        drop_block("roborazzi {", required=path == "shared/build.gradle.kts")
     if "web" not in project.platforms:
         drop_block("js {")
     for platform, target in TARGETS.items():
         if platform not in project.platforms:
             drop_block(target + "Main.dependencies {")
     if path == "resources/build.gradle.kts":
-        folders = [f'"{project.languages[0]}" to "values"']
-        folders.extend(f'"{code}" to "values-{code}"' for code in project.languages[1:])
-        mapping = ", ".join(folders)
-        text = resub(path, text, r'for \(\(language, folder\) in mapOf\(.*?\)\)',
-                     f"for ((language, folder) in mapOf({mapping}))")
+        def folders(codes):
+            # One pair per line fits the line limit for any number of languages. The default language comes first.
+            names = ["values", *("values-" + code for code in codes[1:])]
+            pairs = [f'                "{code}" to "{name}",\n' for code, name in zip(codes, names)]
+            return "mapOf(\n" + "".join(pairs) + "            )"
+
+        text = swap(path, text, folders(LANGUAGES), folders(project.languages))
     # A script that still names the target of an unselected platform was not fully reduced.
+    # The package is the user's text, so a segment such as js or android in it is not a leftover.
+    scanned = text.replace(project.package, "_")
     for platform, target in TARGETS.items():
-        found = platform not in project.platforms and re.search(rf"\b{target}(?!Target\b)(?:[A-Z]\w*)?\b", text)
+        found = platform not in project.platforms and re.search(
+            rf"\b{target}(?!(?:Target|Toolchain)\b)(?:[A-Z]\w*)?\b", scanned)
         if found:
-            raise ValueError(f"Template contract changed in {path}: {found[0]} remains without {platform}")
+            line = scanned[scanned.rfind("\n", 0, found.start()) + 1:].split("\n", 1)[0].strip()
+            raise ValueError(f"Template contract changed in {path}: "
+                             f"{found[0]} remains without {platform} in {line!r}")
     return re.sub(r"\n{3,}", "\n\n", text.strip()).replace("{\n\n", "{\n").replace("\n\n}", "\n}") + "\n"
 
 
@@ -257,7 +264,8 @@ def checks(path, text, project):
     jobs = job_ids(project.platforms)
     header, body = text.split("jobs:\n", 1)
     blocks = re.split(r"(?=^  [\w-]+:\n)", body, flags=re.M)
-    by_id = {block.partition(":")[0].strip(): block for block in blocks if block}
+    # Text between jobs: and the first job, such as a comment, belongs to no job and is dropped.
+    by_id = {block.partition(":")[0].strip(): block for block in blocks if re.match(r"  [\w-]+:\n", block)}
     selected = [name for name in by_id if name in jobs]
     if jobs.difference(selected) or "pr-ready" not in by_id:
         raise ValueError("Missing PR check in template")
@@ -418,7 +426,10 @@ def check_kotlin(path, text, project):
     for number, line in enumerate(text.splitlines(), 1):
         width = len(line.encode("utf-16-le")) // 2  # ktlint counts UTF-16 code units.
         if width > line_limit() and not line.startswith(("package ", "import ")):
-            long = " or ".join(flag for flag, value, old in inputs if value in line and len(value) > len(old))
+            # A name that occurs on this line only inside the package is not the option to shorten.
+            rest = line.replace(project.package, "")
+            long = " or ".join(flag for flag, value, old in inputs
+                               if value in (line if flag == "--package" else rest) and len(value) > len(old))
             raise ValueError(f"{path}:{number} has {width} columns, over the limit of {line_limit()}: "
                              f"shorten {long or 'the template line'}")
 

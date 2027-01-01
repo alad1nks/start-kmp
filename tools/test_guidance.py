@@ -3,12 +3,14 @@
 Guidance is AGENTS.md, docs/*.md, each SKILL.md and the role files. In the template and in generated
 apps every relative link and every inline code span in it must name something the same tree contains.
 A tree is its tracked files. Its source is the text of those named in SOURCE (code, build scripts and
-configuration) outside the guidance and this file. A link must lead to a tracked file or directory.
+configuration) outside the guidance and the Python tests. A link must lead to a tracked file or directory.
 A code span, or a line of a fenced block, is split on spaces and each word is read by the first rule that fits:
 
 1. Not checked (see `skipped`): placeholders with < > or an ellipsis, URLs, options such as `-x`,
-   locations outside the repository that start with ~ $ % or #, and the ALLOWED patterns.
-2. `:core:domain` or `:shared:jvmTest`: the path or its parent is included in settings.gradle.kts.
+   locations outside the repository that start with ~ $ % or #, and the ALLOWED patterns. Of a path with
+   a < > placeholder rule 6 still reads the fixed parts: the directory before it and a whole file name after it.
+2. `:core:domain` or `:shared:jvmTest`: the path is included in settings.gradle.kts, or its parent is
+   and the last name is a task that occurs in source.
 3. Another plain name in a `./gradlew` command is a task: it occurs in source, for example in pr-checks.yml.
 4. A plain lowercase word such as `println` or `git` is prose or another tool's vocabulary: not checked.
 5. In a span of several words, a shell command, only words ending in a tracked file suffix go on to rule 6.
@@ -21,7 +23,8 @@ A code span, or a line of a fenced block, is split on spaces and each word is re
 
 Every `./gradlew` command in AGENTS.md must also use only tasks and options that pr-checks.yml runs,
 unless LOCAL_ONLY explains the difference. A task that CI runs without a project path covers that task
-in every project CI does not exclude with `-x`.
+in every project CI does not exclude with `-x`. A `python3` command in AGENTS.md must be a whole command
+that pr-checks.yml runs, inline or as a line of a script.
 """
 
 import posixpath
@@ -58,6 +61,7 @@ LOCAL_ONLY = {
     ":shared:jvmTest": "CI runs this suite inside :shared:verifyRoborazziJvm and excludes it from jvmTest",
 }
 HERE = "tools/test_guidance.py"
+NO_TASK = "is not a Gradle task that source or CI names"
 FIX = ("Correct the guidance, keep it inside the conditional block of the platform that has it or, "
        f"if it names nothing in the project, add it to ALLOWED in {HERE} with a reason.")
 
@@ -68,15 +72,14 @@ def tracked():
 
 def skipped(word):
     """Say why a word of a code span is never checked, or return None."""
-    if re.search(r"[<>…]|\.\.\.", word):
-        return "placeholder"
     if "://" in word:
         return "URL"
     if word[0] == "-":
         return "option"
     if word[0] in "~$%#":
         return "outside the repository"
-    return next((reason for pattern, reason in ALLOWED.items() if fnmatchcase(word, pattern)), None)
+    allowed = next((reason for pattern, reason in ALLOWED.items() if fnmatchcase(word, pattern)), None)
+    return allowed or ("placeholder" if re.search(r"[<>…]|\.\.\.", word) else None)
 
 
 def spans(text):
@@ -118,8 +121,9 @@ class Tree:
         self.suffixes = {PurePosixPath(path).suffix for path in files} - {""}
         self.skills = {path.split("/")[2] for path in files if path.startswith(".agents/skills/")}
         self.guidance = sorted(path for path in files if any(fnmatchcase(path, pattern) for pattern in GUIDANCE))
-        self.source = "\n".join(self.read(path) for path in sorted(set(files) - {*self.guidance, HERE})
-                                if (PurePosixPath(path).suffix or PurePosixPath(path).name) in SOURCE)
+        self.source = "\n".join(self.read(path) for path in sorted(set(files) - set(self.guidance))
+                                if (PurePosixPath(path).suffix or PurePosixPath(path).name) in SOURCE
+                                and not fnmatchcase(path, "tools/test_*.py"))
         self.words = set(re.findall(r"\w+", self.source))
         self.modules = set(re.findall(r'^include\("(:[^"]+)"\)', self.read("settings.gradle.kts"), re.M))
 
@@ -139,10 +143,12 @@ class Tree:
     def missing(self, word, gradle, command, vocabulary=()):
         """Say what the tree lacks for one word of a code span, or return None."""
         if re.fullmatch(r":[\w:-]+", word):
-            known = {word, word.rpartition(":")[0]} & self.modules
-            return None if known else "is not a project included in settings.gradle.kts"
+            project, _, task = word.rpartition(":")
+            if word in self.modules or project in self.modules and self.has_word(task):
+                return None
+            return NO_TASK if project in self.modules else "is not a project included in settings.gradle.kts"
         if gradle and re.fullmatch(r"[A-Za-z]\w*", word):
-            return None if self.has_word(word) else "is not a Gradle task that source or CI names"
+            return None if self.has_word(word) else NO_TASK
         word = re.sub(r"^\.[/\\]", "", word)
         path = word.rstrip("/")
         suffixed = PurePosixPath(path).suffix in self.suffixes
@@ -154,6 +160,14 @@ class Tree:
             lost = [name for name in re.findall(r"[\w-]+", path) if name not in vocabulary and not self.has_word(name)]
             return "names " + ", ".join(lost) + ", which is not a whole word in tracked source" if lost else None
         return None
+
+    def missing_beside_placeholder(self, word):
+        """Say which fixed part of a path the tree lacks: the directory before a < > placeholder or the file after."""
+        head, opened, rest = word.partition("<")
+        _, whole, name = rest.rpartition(">")[2].rpartition("/")
+        parts = head.rpartition("/")[0], name if whole and PurePosixPath(name).suffix in self.suffixes else ""
+        lost = [part for part in parts if part and opened and not self.has_path(part) and not self.has_word(part)]
+        return f"names {lost[0]}, which is not a tracked file or directory" if lost else None
 
     def broken_references(self):
         problems = []
@@ -171,17 +185,21 @@ class Tree:
                 words = span.split()
                 gradle = words[:1] == ["./gradlew"]
                 for word in words[gradle:]:
-                    reason = None if skipped(word) else self.missing(word, gradle, len(words) > 1, vocabulary)
+                    why = skipped(word)
+                    reason = (self.missing_beside_placeholder(word) if why == "placeholder" else
+                              None if why else self.missing(word, gradle, len(words) > 1, vocabulary))
                     if reason:
                         source = "" if word == span else f" in `{span}`"
                         problems.append(f"{name}:{number}: `{word}`{source} {reason}. {FIX}")
         return problems
 
     def unmatched_checks(self):
-        """List documented ./gradlew commands that pr-checks.yml does not run."""
+        """List documented ./gradlew and python3 commands that pr-checks.yml does not run."""
         workflow = self.read(".github/workflows/pr-checks.yml")
         ran, excluded, used = gradle_runs(re.findall(r"^[^#\n]*(\./gradlew .+)$", workflow, re.M))
-        problems = []
+        scripts = set(re.findall(r"^\s*(?:- )?(?:run: )?(python3 .+?)\s*$", workflow, re.M))
+        problems = [f"AGENTS.md documents `{command}` but pr-checks.yml does not run exactly this command. Align them."
+                    for command in self.documented_checks("python3 ") if command not in scripts]
         for command in self.documented_checks():
             tasks, _, options = gradle_runs([command])
             extra = {task for task in tasks
@@ -192,8 +210,8 @@ class Tree:
                                 f"Align them or add a local-only variant to LOCAL_ONLY in {HERE} with a reason.")
         return problems
 
-    def documented_checks(self):
-        return [span for _, span in spans(self.read("AGENTS.md")) if span.startswith("./gradlew ")]
+    def documented_checks(self, start="./gradlew "):
+        return [span for _, span in spans(self.read("AGENTS.md")) if span.startswith(start)]
 
 
 def report(problems):
@@ -219,7 +237,7 @@ class TemplateGuidanceTest(unittest.TestCase):
 
     def test_documented_checks_run_in_ci(self):
         commands = self.tree.documented_checks()
-        self.assertTrue(commands)
+        self.assertTrue(commands and self.tree.documented_checks("python3 "))
         problems = self.tree.unmatched_checks()
         self.assertFalse(problems, report(problems))
         documented = set().union(*gradle_runs(commands))
@@ -274,7 +292,9 @@ class GeneratedGuidanceTest(unittest.TestCase):
         self.assertFalse(tree.broken_references() + tree.unmatched_checks())
         for broken in ("`:core:lost`", "`./gradlew :lost:jar`", "`./gradlew lostTask`", "`LostSymbol`",
                        "`Navigator.lostMember()`", "`LOST_KEYS`", "`docs/lost.md`", "`Lost.kt`", "`lost-files/`",
-                       "[text](docs/lost.md)", "```\n./gradlew :lost:jar\n```"):
+                       "[text](docs/lost.md)", "```\n./gradlew :lost:jar\n```", "`./gradlew :shared:lostTask`",
+                       "`:shared:lostTask`", "`androidApp/lost/values-<code>/catalog.xml`",
+                       "`values-<code>/lost.xml`"):
             with self.subTest(broken=broken):
                 source.write_text(original + "\n" + broken + "\n")
                 problems = tree.broken_references()
@@ -282,11 +302,14 @@ class GeneratedGuidanceTest(unittest.TestCase):
                 self.assertRegex(problems[0], r"(?i)^AGENTS\.md:\d+: .*lost")
         source.write_text(original + "\n`values-<code>/strings.xml` `git switch -c <task>` `$HOME/.gradle` "
                           '`./gradlew :shared:jvmTest --tests "*.NavigatorTest"` `gh run list --json headSha` '
-                          "`headSha`\n")
+                          "`headSha` `feature/<name>/<Name>Lost.kt` `~/<user>/lost.xml` `origin/main...HEAD`\n")
         self.assertFalse(tree.broken_references())
-        source.write_text(original + "\n`./gradlew :shared:jar --offline`\n")
-        self.assertFalse(tree.broken_references())
-        problems = tree.unmatched_checks()
-        self.assertEqual(len(problems), 1, problems)
-        self.assertIn("`./gradlew :shared:jar --offline` but pr-checks.yml does not run --offline, :shared:jar.",
-                      problems[0])
+        self.assertEqual(skipped("files/<name>.preferences_pb"), ALLOWED["*/*.preferences_pb"])
+        for command, expected in (("./gradlew :shared:jar --offline", "does not run --offline, :shared:jar."),
+                                  ("python3 -m unittest discover -s lost", "does not run exactly this command.")):
+            with self.subTest(command=command):
+                source.write_text(original + f"\n`{command}`\n")
+                self.assertFalse(tree.broken_references())
+                problems = tree.unmatched_checks()
+                self.assertEqual(len(problems), 1, problems)
+                self.assertIn(f"`{command}` but pr-checks.yml {expected}", problems[0])

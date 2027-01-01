@@ -131,7 +131,7 @@ names a removed language or when a generated Kotlin line is too long for Detekt.
   Start with an ASCII letter and use letters, digits and single internal hyphens (up to 80 characters).
 - `--package` (alias `--base-package`) sets Kotlin packages and paths, Android namespaces,
   application ID, iOS bundle ID, Desktop entry point and package name, and preference key prefix.
-  Use up to 100 characters with at least two dot-separated segments of lowercase ASCII letters and digits, each beginning
+  Use at least two dot-separated segments of lowercase ASCII letters and digits, each beginning
   with a letter. Avoid language keywords and the reserved prefixes `android`, `java` and `kotlin`.
   Compose Resources uses `<package>.resources` as configured in `resources/build.gradle.kts`.
 - Long names must also fit the 120-column `max_line_length` from `.editorconfig` in generated
@@ -172,7 +172,7 @@ include a skill, [screenshot-workflow](.agents/skills/screenshot-workflow/SKILL.
 2. List build inputs, source sets, tests, resources and portable instructions in `source_patterns`.
    Include specific paths for hidden directories. Keep local settings and template-only tools out.
 3. `plan` remaps paths and the default language folder. `render` rewrites text, including package
-   names, `PREFERENCE_KEYS`, Gradle targets, localized resources and the selected PR jobs.
+   names, `PREFERENCE_KEYS`, Gradle targets, localized resources with one line per language and the selected PR jobs.
    In portable Markdown, wrap platform-specific lines between `<!-- if android ios -->` and
    `<!-- endif -->` on their own lines. Any listed platform enables the block. Use
    `<!-- if template -->` for maintenance steps. Keep blocks separate, without nesting.
@@ -182,7 +182,7 @@ include a skill, [screenshot-workflow](.agents/skills/screenshot-workflow/SKILL.
 Run `python3 -m unittest discover -s tools` in a POSIX Git checkout (Python 3.11+ for TOML parsing).
 [Setup tests](tools/test_project_init.py) copy working files listed by `git ls-files` under `build/`.
 New untracked files can be missing even when running setup directly works. Include new inputs in
-the index before testing. The suite checks all 15 platform combinations, language subsets,
+the index before testing. The suite checks all 15 platform combinations, language subsets, a fourth language,
 module and source coverage, key prefixes, translation parity, instructions and CI selection.
 Build affected variants separately. Review runtime behavior and the accuracy of the guidance by hand.
 
@@ -513,7 +513,8 @@ for this repository. The report works without hosting credentials.
 **Generate screenshots** records, cleans and verifies in a job with a read-only token and no stored
 credentials. A second job without Gradle takes `shared/src/jvmTest/screenshots/` as an artifact.
 It accepts only files directly in that directory that start with the PNG signature and have names
-made of letters, digits, `.`, `_` and `-` ending in `.png`. It replaces the references with them,
+that start with a letter or digit, use only letters, digits, `.`, `_` and `-`, end in `.png`
+and are at most 124 characters long. It replaces the references with them,
 including deletions, and pushes the commit. Anything else fails the run before the commit.
 
 A push by the workflow token raises no PR event. When the run pushed and the branch has an open PR

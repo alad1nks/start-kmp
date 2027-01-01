@@ -86,6 +86,9 @@ exercises both widths, clicks, restoration and Back locally.
 - Desktop — `NavigationTest` and `AppScreenshotTest`. Every reference that shows the bar or rail changes:
   follow the [screenshot workflow](../.agents/skills/screenshot-workflow/SKILL.md).
 <!-- endif -->
+<!-- if template -->
+- Template — the case list under Screenshot tests in [README](../README.md#screenshot-tests).
+<!-- endif -->
 
 ### Entry points and restoration
 

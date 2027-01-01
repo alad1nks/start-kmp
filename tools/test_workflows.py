@@ -7,6 +7,7 @@ import sys
 import tempfile
 import textwrap
 import unittest
+from itertools import zip_longest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -44,13 +45,15 @@ def parse(text):
     """Split a workflow into its header and jobs. Fail rather than lose a line."""
     header, body = text.split("\njobs:\n", 1)
     jobs = dict(re.findall(r"^  ([\w-]+):\n((?:    .*\n|\n)*)", body, flags=re.M))
-    if "".join(f"  {name}:\n{job}" for name, job in jobs.items()) != body:
-        raise ValueError("Unexpected workflow layout")
+    kept = "".join(f"  {name}:\n{job}" for name, job in jobs.items())
+    if kept != body:
+        lost = next((line for line, same in zip_longest(body.splitlines(), kept.splitlines()) if line != same), None)
+        raise ValueError(f"Unexpected workflow layout at: {(lost or '').strip()}")
     return header + "\n", jobs
 
 
 def permissions(block, indent):
-    """Return the permissions declared at this indentation, or None without a declaration."""
+    """Return the permissions declared at this indentation, or None without one. Fail rather than misread a value."""
     match = re.search(rf"^{indent}permissions:(.*)\n((?:{indent}  .*\n)*)", block, flags=re.M)
     if not match:
         return None
@@ -58,7 +61,13 @@ def permissions(block, indent):
         if match[1].strip() != "{}":
             raise ValueError("List each permission")
         return {}
-    return dict(line.strip().split(": ") for line in match[2].splitlines())
+    granted = {}
+    for line in match[2].splitlines():
+        entry = re.fullmatch(r" *([\w-]+): (read|write|none)", line)
+        if not entry:
+            raise ValueError(f"Unsupported permission line: {line.strip()}")
+        granted[entry[1]] = entry[2]
+    return granted
 
 
 def secret_names(text):
@@ -100,7 +109,8 @@ def violations(text):
             found.append(f"{name}: no permissions")
         if secret_names(job) and not re.search(r"^    environment:", job, flags=re.M):
             found.append(f"{name}: secrets without an environment")
-        if "gradlew" in job:
+        # prepare-checks.sh runs Gradle as well.
+        if re.search(r"gradlew|prepare-checks\.sh", job):
             if granted is None or "write" in granted.values():
                 found.append(f"{name}: Gradle with a write token")
             if "- *" in job or any("uses: actions/checkout@" in step and "persist-credentials: false" not in step
@@ -148,10 +158,21 @@ class WorkflowInvariantTest(unittest.TestCase):
                 changed = SAMPLE.replace(old, new)
                 self.assertNotEqual(changed, SAMPLE)
                 self.assertIn(expected, violations(changed))
-        with self.assertRaises(ValueError):
+        # The preparation script starts Gradle without naming the wrapper in the workflow.
+        script = SAMPLE.replace("./gradlew build", "sh .agents/prepare-checks.sh")
+        self.assertEqual(violations(script), [])
+        self.assertIn("build: Gradle with a write token", violations(script.replace("contents: read", "contents: write")))
+        with self.assertRaisesRegex(ValueError, "^Unexpected workflow layout at: # note$"):
             parse(SAMPLE.replace("    runs-on", "  # note\n    runs-on"))
         with self.assertRaises(ValueError):
             violations(SAMPLE.replace("permissions:\n  contents: read\n", "permissions: write-all\n"))
+        # A value that is not read exactly could hide a write token.
+        for line in ("contents: write # push", "contents: 'write'", "contents:  write", "contents: admin", "# note"):
+            for old, new in (("  contents: read\n", f"  {line}\n"),
+                             ("    steps:\n", f"    permissions:\n      {line}\n    steps:\n")):
+                with self.subTest(new=new), self.assertRaisesRegex(
+                        ValueError, f"^Unsupported permission line: {re.escape(line)}$"):
+                    violations(SAMPLE.replace(old, new))
 
     def test_secrets_use_documented_environments(self):
         readme = (ROOT / "README.md").read_text()
@@ -183,6 +204,20 @@ class WorkflowInvariantTest(unittest.TestCase):
             job = parse((WORKFLOWS / workflow).read_text())[1][name]
             self.assertRegex(job, r"      # Keeps the .+ token for the .*push below\.", workflow)
             self.assertRegex(job, r"\bgit push\b", workflow)
+
+    def test_only_listed_jobs_get_a_write_token(self):
+        writers = set()
+        for path in WORKFLOWS.iterdir():
+            header, jobs = parse(path.read_text())
+            for name, job in jobs.items():
+                own = permissions(job, "    ")
+                if "write" in ((permissions(header, "") if own is None else own) or {}).values():
+                    writers.add((path.name, name))
+        # create pushes the release branch and starts the release, publish pushes the references, recheck starts
+        # PR checks and results edits the PR comment. None of them runs code from a feature branch or a PR.
+        self.assertEqual(writers, {("create-release-mobile.yml", "create"), ("generate-screenshots.yml", "publish"),
+                                   ("generate-screenshots.yml", "recheck"), ("pr-results.yml", "results")},
+                         "A job with a write permission must need it and run no code from a feature branch or a PR.")
 
     def test_generated_workflows(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -262,7 +297,8 @@ class ScreenshotWorkflowTest(unittest.TestCase):
                     write(target / "notes.txt", b"kept")
                 if link:
                     target.parent.mkdir(parents=True, exist_ok=True)
-                    target.symlink_to(generated)
+                    Path(temp, "elsewhere").mkdir()
+                    target.symlink_to(Path(temp, "elsewhere"))
                 if change:
                     change(generated)
                 before = {path.name: path.read_bytes() for path in target.iterdir()} if target.is_dir() else None
@@ -274,7 +310,7 @@ class ScreenshotWorkflowTest(unittest.TestCase):
         accepted = {"kept.png": PNG + b"new", "added-1.0_wide.png": PNG + b"new"}
         self.assertEqual(publish()[::2], (True, {**accepted, "notes.txt": b"kept"}))
         self.assertEqual(publish(references=False)[::2], (True, accepted))
-        self.assertFalse(publish(references=False, link=True)[0])
+        self.assertEqual(publish(references=False, link=True), (False, {}, {}))
         for name, change in {
             "no files": lambda generated: [path.unlink() for path in generated.iterdir()],
             "another type": lambda generated: write(generated / "notes.txt"),
@@ -289,6 +325,7 @@ class ScreenshotWorkflowTest(unittest.TestCase):
             "space": lambda generated: write(generated / "a b.png"),
             "command": lambda generated: write(generated / "::error::.png"),
             "suffix case": lambda generated: write(generated / "upper.PNG"),
+            "trailing suffix": lambda generated: write(generated / "kept.png.sh"),
             "long name": lambda generated: write(generated / ("a" * 121 + ".png")),
         }.items():
             with self.subTest(name):
@@ -385,7 +422,7 @@ class ManualChecksTest(unittest.TestCase):
         self.assertIn("  group: pr-checks-${{ github.event.pull_request.number || github.ref }}\n", header)
         # A manual run has no PR. Only the SHAs checked by the selection script may be empty.
         for expression in re.findall(r"\$\{\{(.*?)\}\}", text):
-            if "github.event" in expression and "||" not in expression:
+            if re.search(r"github\.event\b", expression) and "||" not in expression:
                 self.assertRegex(expression, r"^ github\.event\.pull_request\.(?:base|head)\.sha $")
         script, = run_blocks(jobs["changes"])
         with tempfile.TemporaryDirectory() as temp:
