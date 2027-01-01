@@ -33,6 +33,10 @@ TEMPLATE_ONLY = {".agents/skills/pr-workflow/", ".agents/skills/template-mainten
                  ".github/workflows/create-release-mobile.yml", ".github/workflows/release-mobile.yml",
                  "setup.sh", "tools/"}
 PRIVATE = (".git", "local.properties", "release-key.jks", ".env")
+# Claude Code reads copies of the skills and roles. This tool writes them, in the template and in every app.
+MIRRORS = ".github/ci/agent_mirrors.py"
+HOOK = ".claude/hooks/block-local-screenshots.sh"
+TEMPLATE_ONLY |= {path.replace(".agents", ".claude") for path in TEMPLATE_ONLY if path.startswith(".agents/skills/")}
 PLATFORM_TERMS = {
     "android": r"Android\b|androidApp|androidMain|assembleDebug|HostTest|\bAGP\b|build-android",
     "ios": r"\biOS\b|iosApp|iosMain|iosSimulator|Xcode|build-ios",
@@ -151,18 +155,23 @@ class SetupTest(unittest.TestCase):
         skills = {"pr-workflow", "template-maintenance"} if template else set()
         if "desktop" in platforms:
             skills.add("screenshot-workflow")
-        expected = {"docs/architecture.md", "docs/settings.md", ".agents/prepare-checks.sh"}
-        expected.update(f".agents/skills/{name}/SKILL.md" for name in skills)
+        expected = {"docs/architecture.md", "docs/settings.md", ".agents/prepare-checks.sh", ".claude/settings.json"}
+        if "desktop" in platforms:
+            expected.add(HOOK)
+        expected.update(f"{folder}/skills/{name}/SKILL.md" for name in skills for folder in (".agents", ".claude"))
         expected.update(f".codex/agents/{name}.toml" for name in ROLES)
-        actual = {p.relative_to(root).as_posix() for folder in (".agents", ".codex", "docs")
+        expected.update(f".claude/agents/{name}.md" for name in ROLES)
+        actual = {p.relative_to(root).as_posix() for folder in (".agents", ".claude", ".codex", "docs")
                   for p in (root / folder).rglob("*") if p.is_file()}
         if template:
             self.assertFalse(expected - actual, f"Missing template instructions: {expected - actual}")
-            self.assertEqual({p.parent.name for p in (root / ".agents/skills").glob("*/SKILL.md")}, skills)
+            for folder in (".agents", ".claude"):
+                self.assertEqual({p.parent.name for p in (root / folder / "skills").glob("*/SKILL.md")}, skills)
         else:
             self.assertEqual(actual, expected)
-            self.assertEqual((root / ".agents/skills").exists(), "desktop" in platforms)
-        for path in sorted(expected | {"README.md", "AGENTS.md"}):
+            for folder in (".agents/skills", ".claude/skills", ".claude/hooks"):
+                self.assertEqual((root / folder).exists(), "desktop" in platforms, folder)
+        for path in sorted(expected | {"README.md", "AGENTS.md", MIRRORS}):
             source = root / path
             text = source.read_text()
             if source.suffix == ".md":
@@ -174,6 +183,8 @@ class SetupTest(unittest.TestCase):
                 self.assertEqual(header[1], source.parent.name)
                 self.assertNotRegex(header[2], r":(?:\s|$)|\s#|[<>]")
                 self.assertTrue(text[header.end():].strip(), path)
+            if path.startswith(".claude/skills/"):
+                self.assertEqual(text, (root / path.replace(".claude", ".agents", 1)).read_text(), path)
             if source.suffix == ".toml" and sys.version_info >= (3, 11):
                 role = tomllib.loads(text)
                 self.assertEqual(role["name"], source.stem)
@@ -182,10 +193,11 @@ class SetupTest(unittest.TestCase):
                 self.assertNotIn("model", role)
                 self.assertNotIn("sandbox_mode", role)
                 self.assertNotIn("approval_policy", role)
-            if source.suffix in (".toml", ".sh") and not template:
+            unchanged = source.suffix in (".toml", ".sh", ".py") or path.startswith(".claude/agents/")
+            if unchanged and not template:
                 self.assertEqual(source.read_bytes(), (self.template / path).read_bytes(), path)
             # The script names every platform and decides what to run from the folders present.
-            if template or source.suffix == ".sh":
+            if template or path == ".agents/prepare-checks.sh":
                 continue
             self.assertNotRegex(text, r"(?i)<!-- (?:if|endif)|start-?kmp|alad1nks|setup\.sh|project[_-]init|"
                                       r"pr-workflow|template-maintenance|unittest discover -s tools|"
@@ -202,6 +214,34 @@ class SetupTest(unittest.TestCase):
             self.assertIn("AGENTS.md", readme)
             self.assertEqual(".agents/skills/screenshot-workflow/SKILL.md" in readme, "desktop" in platforms)
             self.assertIn("Enabled languages are " + ", ".join(languages) + ".", readme)
+            for phrase in ("python3 " + MIRRORS, "(.claude/settings.json)", "sh .agents/prepare-checks.sh"):
+                self.assertIn(phrase, readme)
+            for phrase in ("blocks local screenshot rendering", "Generate screenshots starts PR checks"):
+                self.assertEqual(phrase in readme, "desktop" in platforms, phrase)
+
+    def check_claude(self, out, platforms):
+        desktop = "desktop" in platforms
+        check = subprocess.run([sys.executable, "-B", MIRRORS, "--check"], capture_output=True, text=True, cwd=out)
+        self.assertEqual((check.returncode, check.stdout, check.stderr), (0, "", ""))
+        settings = (out / ".claude/settings.json").read_text()
+        expected = (self.template / ".claude/settings.json").read_text()
+        if not desktop:
+            # The same layout without the hook and the rule that guard screenshots.
+            expected = re.sub(r',\n  "hooks": \{\n.*\n  \}(?=\n\}\n$)', "", expected, flags=re.S)
+            expected = expected.replace(',\n      "Edit(/shared/src/jvmTest/screenshots/**)"', "")
+        self.assertEqual(settings, expected)
+        self.assertEqual("hooks" in json.loads(settings), desktop)
+        named = re.findall(r"(?:\(/|CLAUDE_PROJECT_DIR/)([\w./-]+)", settings)
+        self.assertEqual(bool(named), desktop)
+        for path in named:
+            self.assertTrue((out / path).exists(), path)
+        for path in (HOOK, ".gitattributes"):
+            self.assertEqual((out / path).is_file(), desktop, path)
+            if desktop:
+                self.assertEqual((out / path).read_bytes(), (self.template / path).read_bytes(), path)
+        if desktop:
+            self.assertIn(HOOK, named)
+            self.assertEqual(subprocess.run(["sh", "-n", out / HOOK], capture_output=True).returncode, 0)
 
     def test_template_instructions(self):
         self.check_instructions(self.template, PLATFORMS)
@@ -288,6 +328,12 @@ class SetupTest(unittest.TestCase):
              "developmentRegion"),
             ("iosApp/iosApp.xcodeproj/project.pbxproj", region, region.replace("en", '"en"'), (), "project.pbxproj"),
             ("iosApp/iosApp/Info.plist", '<plist version="1.0">\n<dict>', '<plist version="1.0">\n  <dict>', (), "Info.plist"),
+            (".claude/settings.json", "/jvmTest/screenshots/**)", "/jvmTest/**)", mobile,
+             "one Edit(/shared/src/jvmTest/screenshots/**)"),
+            (".claude/settings.json", '"hooks": {', '"hooks":  {', (), "layout of json.dumps"),
+            (".claude/settings.json", HOOK, ".claude/hooks/guard.sh", mobile, "one hook that runs " + HOOK),
+            (".codex/agents/explorer.toml", 'name = "explorer"', 'name = "guide"', mobile,
+             "explorer.toml: expected name"),
         )
         target = self.work / "contracts"
         for path, old, new, options, error in cases:
@@ -477,7 +523,8 @@ class SetupTest(unittest.TestCase):
                                       keys, str(path))
 
     def test_interactive_defaults_and_identifiers(self):
-        for path in (".codex/config.toml", ".agents/skills/screenshot-workflow/local.md", "docs/private.md"):
+        for path in (".codex/config.toml", ".agents/skills/screenshot-workflow/local.md", "docs/private.md",
+                     ".claude/settings.local.json", ".claude/skills/screenshot-workflow/local.md"):
             extra = self.template / path
             extra.write_text("local only")
             self.addCleanup(extra.unlink)
@@ -527,6 +574,11 @@ class SetupTest(unittest.TestCase):
                     out = self.work / "-".join(platforms)
                     self.setup_project(*OPTIONS, "--platforms", ",".join(platforms), "--output", out)
                     self.check_instructions(out, platforms)
+                    self.check_claude(out, platforms)
+                    root_script = (out / "build.gradle.kts").read_text()
+                    for token in ('tasks.register("checkLogCalls")', "dependsOn(checkLogCalls)",
+                                  '"**/.claude/worktrees/**"'):
+                        self.assertIn(token, root_script)
                     settings = (out / "settings.gradle.kts").read_text()
                     scripts = "\n".join(p.read_text() for p in out.rglob("build.gradle.kts"))
                     ci = (out / ".github/workflows/pr-checks.yml").read_text()

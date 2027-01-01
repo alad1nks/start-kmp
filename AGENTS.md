@@ -78,6 +78,8 @@ Follow the [screenshot workflow](.agents/skills/screenshot-workflow/SKILL.md) fo
 Work solo for small changes. For independent tasks, assign one editor per file and clear boundaries.
 Use [explorer](.codex/agents/explorer.toml) to trace code, [verifier](.codex/agents/verifier.toml)
 for checks and [reviewer](.codex/agents/reviewer.toml) for independent review.
+Claude Code reads copies of the roles and skills under `.claude`. Edit only the sources. PR checks run
+`python3 .github/ci/agent_mirrors.py --check`. Without `--check` it rewrites the copies.
 Only the lead manages the branch, index and commits, preserves unrelated edits and reviews the combined diff.
 Push, open or merge a PR, dispatch a writing workflow or release only with authorization for that action.
 <!-- if template -->

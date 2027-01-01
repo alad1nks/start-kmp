@@ -3,16 +3,23 @@
 import argparse
 import functools
 import html
+import json
 import re
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / ".github/ci"))
+import agent_mirrors
+
 PACKAGE = "com.alad1nks.startkmp"
 OLD_NAMES = re.compile(r"start-?kmp|alad1nks", re.I)
 TARGETS = {"android": "android", "ios": "ios", "desktop": "jvm", "web": "js"}
 LANGUAGES = ("en", "ru", "kk")
 RESOURCES = "resources/src/commonMain/composeResources"
+# Claude Code runs this guard before a shell command. Only Desktop apps have screenshots to guard.
+HOOK = ".claude/hooks/block-local-screenshots.sh"
 APP_AGENTS = ("explorer", "reviewer", "verifier")
 PREFERENCE_KEYS = ("dark_theme", "language")
 # Jobs that check the template itself. Every other job must belong to job_ids().
@@ -130,6 +137,8 @@ def source_patterns(project):
     yield from ("docs/architecture.md", "docs/settings.md")
     for agent in APP_AGENTS:
         yield f".codex/agents/{agent}.toml"
+    # plan() adds the copies of the shipped skills and roles that Claude Code reads.
+    yield from (".claude/settings.json", ".github/ci/agent_mirrors.py")
     yield from ("AGENTS.md", ".editorconfig", ".gitignore", "gradlew", "gradlew.bat", "gradle.properties",
                 "gradle/gradle-daemon-jvm.properties", "gradle/libs.versions.toml",
                 "gradle/wrapper/gradle-wrapper.jar", "gradle/wrapper/gradle-wrapper.properties",
@@ -149,6 +158,8 @@ def source_patterns(project):
             sources[module] = ["commonMain", "jvmTest"]
         yield ".github/workflows/generate-screenshots.yml"
         yield ".agents/skills/screenshot-workflow/SKILL.md"
+        # A shell cannot read the hook with CRLF line endings, so its Git attributes travel with it.
+        yield from (HOOK, ".gitattributes")
         if project.languages == LANGUAGES:
             yield "shared/src/jvmTest/screenshots/*.png"
     for module in project.modules:
@@ -316,6 +327,24 @@ def instructions(path, text, project):
     return result.replace(PACKAGE.replace(".", "/"), project.package.replace(".", "/"))
 
 
+def claude_settings(path, text, project):
+    """Keep the hook and the rule that guard screenshots only with Desktop. The layout stays that of the template."""
+    rule = "Edit(/shared/src/jvmTest/screenshots/**)"
+    try:
+        settings = json.loads(text)
+        known = json.dumps(settings, indent=2, ensure_ascii=False) + "\n" == text
+        hooks = json.dumps(settings.pop("hooks"))
+        settings["permissions"]["deny"].remove(rule)
+        reduced = json.dumps(settings, indent=2, ensure_ascii=False) + "\n"
+        known = known and hooks.count('"command":') == 1 and HOOK in hooks and rule not in reduced
+    except (ValueError, LookupError, TypeError, AttributeError):
+        known = False
+    if not known:
+        raise ValueError(f"Template contract changed in {path}: expected the layout of json.dumps with indent=2, "
+                         f"one hook that runs {HOOK} and one {rule}")
+    return text if "desktop" in project.platforms else reduced
+
+
 def render(path, text, project):
     # Most files name neither the package nor the project, so this line and the last one stay unchecked.
     text = text.replace(PACKAGE, project.package)
@@ -337,6 +366,8 @@ def render(path, text, project):
             raise ValueError(f"Template contract changed in {path}: keep only android.* properties after #Android")
         if "android" not in project.platforms:
             text = common.rstrip() + "\n"
+    elif path == ".claude/settings.json":
+        text = claude_settings(path, text, project)
     elif path.endswith(".md"):
         text = instructions(path, text, project)
     elif path.endswith("pr-checks.yml"):
@@ -459,15 +490,30 @@ def readme(project):
     if "desktop" in project.platforms and project.languages != LANGUAGES:
         instructions["desktop"] += (" Run Generate screenshots on a feature branch before the first PR "
                                     "to record references for the selected languages.")
+    instructions["desktop"] += (" Generate screenshots starts PR checks for the commit it pushes "
+                                "when the branch has an open PR.")
+    guards = " and denies reading signing files"
+    if "desktop" in project.platforms:
+        guards = (", denies reading signing files and editing reference screenshots, "
+                  "and blocks local screenshot rendering")
     return (f"# {project.name}\n\nBase package `{project.package}`. "
             f"Enabled languages are {', '.join(project.languages)}. The default values directory uses {project.languages[0]}.\n\n"
             "Start with [AGENTS.md](AGENTS.md) for checks and "
             "[agent roles](.codex/agents). Codex loads project settings only in "
             "[trusted projects](https://developers.openai.com/codex/config-basic/). "
             "Review the role files before deciding whether to trust this project.\n\n"
+            "Claude Code reads copies of the roles and skills under `.claude`. After a role or skill changes, run "
+            "`python3 .github/ci/agent_mirrors.py` to rewrite them. PR checks fail while they differ. "
+            "[.claude/settings.json](.claude/settings.json) asks before a push, a pull request, "
+            f"a workflow dispatch or a release{guards}. "
+            "These are guard rails against accidents, not a security boundary.\n\n"
             "See [architecture and navigation](docs/architecture.md) "
             "for entry points and [Settings](docs/settings.md) for a complete feature.\n\n"
             "Use JDK 21 and run `./gradlew detekt` from the project root. "
+            "The Gradle daemon requires an Amazon JDK 21 (`gradle/gradle-daemon-jvm.properties`): "
+            "a JDK 21 from another vendor is not accepted, and Gradle downloads the matching one "
+            "when the network allows it. To prepare a fresh, restricted or cloud environment, allow the hosts "
+            "listed at the top of `.agents/prepare-checks.sh` and run `sh .agents/prepare-checks.sh` once. "
             "Use `./gradlew detekt --auto-correct --rerun` for supported fixes. "
             "Dependabot checks Gradle and Actions weekly.\n\n"
             "PR checks always run `changes`. Documentation alone can skip builds and tests. "
@@ -511,6 +557,11 @@ def plan(project):
             if OLD_NAMES.search(target):
                 raise ValueError(f"Template identifier remains in {target}")
             files[target] = data
+    # Claude Code reads its own folders. The mirror tool derives the copies from the rendered skills and roles.
+    for target, data in agent_mirrors.copies(files).items():
+        if target in files:
+            raise ValueError(f"Duplicate output: {target}")
+        files[target] = data
     return files
 
 

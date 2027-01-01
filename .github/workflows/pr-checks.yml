@@ -267,6 +267,8 @@ jobs:
         with:
           java-version: '21'
           distribution: 'corretto'
+      - name: Compare the Claude Code copies of the agent skills and roles with their sources
+        run: python3 .github/ci/agent_mirrors.py --check
       - run: ./gradlew detekt
 
   pr-ready:

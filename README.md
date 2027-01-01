@@ -117,8 +117,9 @@ git init -b main
 
 Read the generated README for platform commands. Configure your own Git remote before pushing.
 The generator runs no Git, Gradle or network commands. It excludes Git metadata, local properties,
-build outputs, signing keys, setup tools and mobile release automation. It copies the Gradle wrapper JAR,
-icons and any selected screenshot references byte for byte. It checks generated paths and text
+local agent settings and worktrees, build outputs, signing keys, setup tools and mobile release automation.
+It copies the Gradle wrapper JAR, icons and any selected screenshot references byte for byte.
+It writes the Claude Code copies of the roles and skills that the project includes. It checks generated paths and text
 for leftover `startkmp`, `start-kmp` and `alad1nks` identifiers before writing. It also stops
 before writing when a template line it rewrites no longer matches, when generated Kotlin still
 names a removed language or when a generated Kotlin line is too long for Detekt.
@@ -165,14 +166,29 @@ for changes to the generator or its inputs. Every app includes the [architecture
 [Settings walkthrough](docs/settings.md) and [agent roles](.codex/agents). Only Desktop apps
 include a skill, [screenshot-workflow](.agents/skills/screenshot-workflow/SKILL.md).
 
+Claude Code looks for skills and roles in `.claude/`, not `.agents/` or `.codex/`. Edit them in
+[.agents/skills](.agents/skills) and [.codex/agents](.codex/agents), then run `python3 .github/ci/agent_mirrors.py`
+to rewrite the copies in `.claude/skills` and `.claude/agents`. `--check` only reports, and PR checks fail
+while the copies differ. Choose the Claude Code tools of a new role in `ROLE_TOOLS` in
+[agent_mirrors.py](.github/ci/agent_mirrors.py). No role may edit files.
+[.claude/settings.json](.claude/settings.json) asks before a push, PR, workflow dispatch or release,
+denies reading signing files and editing reference screenshots, and runs a
+[hook](.claude/hooks/block-local-screenshots.sh) that blocks `GITHUB_ACTIONS` assignments and Roborazzi tasks.
+These are guard rails against accidents, not a security boundary.
+
+Every app gets the tool, the settings and a copy of each role and skill it includes. The hook, the screenshot rule
+and [.gitattributes](.gitattributes), which keeps the hook readable for a shell after a Windows checkout,
+ship only with Desktop.
+
 [setup.sh](setup.sh) runs [project_init.py](tools/project_init.py). Follow an input through these steps.
 
 1. Register Gradle projects in [settings.gradle.kts](settings.gradle.kts) and `Project.modules`.
    The latter selects modules for the requested platforms. iOS has an Xcode host outside Gradle.
 2. List build inputs, source sets, tests, resources and portable instructions in `source_patterns`.
    Include specific paths for hidden directories. Keep local settings and template-only tools out.
-3. `plan` remaps paths and the default language folder. `render` rewrites text, including package
-   names, `PREFERENCE_KEYS`, Gradle targets, localized resources with one line per language and the selected PR jobs.
+3. `plan` remaps paths and the default language folder and adds the Claude Code copies that `agent_mirrors.py`
+   derives from the rendered skills and roles. `render` rewrites text, including package names, `PREFERENCE_KEYS`,
+   Gradle targets, localized resources with one line per language, the selected PR jobs and the Claude Code settings.
    In portable Markdown, wrap platform-specific lines between `<!-- if android ios -->` and
    `<!-- endif -->` on their own lines. Any listed platform enables the block. Use
    `<!-- if template -->` for maintenance steps. Keep blocks separate, without nesting.
@@ -183,7 +199,7 @@ Run `python3 -m unittest discover -s tools` in a POSIX Git checkout (Python 3.11
 [Setup tests](tools/test_project_init.py) copy working files listed by `git ls-files` under `build/`.
 New untracked files can be missing even when running setup directly works. Include new inputs in
 the index before testing. The suite checks all 15 platform combinations, language subsets, a fourth language,
-module and source coverage, key prefixes, translation parity, instructions and CI selection.
+module and source coverage, key prefixes, translation parity, instructions, the Claude Code copies and CI selection.
 PR checks generate four projects and run their checks in `generated-projects`. Build other affected variants
 with `sh .agents/prepare-checks.sh` in the generated project. Review runtime behavior and the accuracy
 of the guidance by hand.
