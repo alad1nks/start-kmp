@@ -1,16 +1,20 @@
 # Working in this project
 
 Read the [architecture and navigation map](docs/architecture.md) and follow [Settings](docs/settings.md)
-from UI to persistence.
+from UI to persistence. Where these instructions and the code disagree, the code is the source of
+truth: keep working code as it is and report the mismatch.
 
 - Model screens and ViewModels on `:feature:settings`. Keep shared controls and tokens in
   `:core:designsystem`. Wire Koin through `CommonModules` and `PlatformModules` in `:shared`.
+  For a new module follow [Add a feature module](docs/architecture.md#add-a-feature-module).
 - Follow `SettingsViewModel` → `:core:domain` → `SettingsRepository` → `Storage` / `StorageImpl`
   → `AppPreferences`. Preserve existing keys and check defaults, restart, reset and failed writes.
 - Use `appString` from `:resources`. Keep translations and `prepareLocalizedResources` aligned with
   the default language in `values/`. Check the enabled languages in [README](README.md).
-- For routes, check `Navigator`, `NavigationShell`, restoration, repeat selection, Back, deep links
-  and both sides of the 599/600 dp boundary.
+  [Add a language](docs/settings.md#add-a-language) lists every file to change.
+- For routes, follow [Add a destination](docs/architecture.md#add-a-destination) and check `Navigator`,
+  `NavigationShell`, [restoration](docs/architecture.md#entry-points-and-restoration), repeat selection,
+  Back, deep links and both sides of the 599/600 dp boundary.
 
 ## Logging
 
@@ -58,7 +62,8 @@ Use `.\gradlew.bat` on Windows. Report commands, actual results and remaining ga
 ## Screenshot tests
 
 Render and compare only in GitHub Actions. Never set `GITHUB_ACTIONS` locally, run Roborazzi locally
-or edit PNGs by hand. Local JVM tests compile the guarded cases and skip rendering.
+or edit PNGs by hand. Local JVM tests compile the guarded cases and skip them whole, interactions
+and assertions included.
 Follow the [screenshot workflow](.agents/skills/screenshot-workflow/SKILL.md) for changes and first runs.
 <!-- endif -->
 

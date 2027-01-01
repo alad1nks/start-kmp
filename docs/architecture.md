@@ -21,7 +21,23 @@ Start with [settings.gradle.kts](../settings.gradle.kts) for module names and ea
 [CommonModules](../shared/src/commonMain/kotlin/com/alad1nks/startkmp/di/CommonModules.kt) registers
 shared definitions. Each platform implements [PlatformModules](../shared/src/commonMain/kotlin/com/alad1nks/startkmp/di/PlatformModules.kt)
 in its own source set and supplies a concrete `AppPreferences`. Keep platform dependencies there.
-Model new features on [feature/settings](../feature/settings/build.gradle.kts) and connect them from `:shared`.
+
+### Add a feature module
+
+- Copy [feature/settings/build.gradle.kts](../feature/settings/build.gradle.kts) to `feature/<name>/`.
+<!-- if android -->
+- Android — give the copy its own `namespace`.
+<!-- endif -->
+- Add `include(":feature:<name>")` to [settings.gradle.kts](../settings.gradle.kts).
+- Add `projects.feature.<name>` to `commonMain.dependencies` in [shared/build.gradle.kts](../shared/build.gradle.kts).
+- For a ViewModel, define a Koin module like `SettingsModule` and list it in `CommonModules`.
+  A screen without state needs no ViewModel or Koin module.
+- Add a row to the table above, then [add a destination](#add-a-destination).
+<!-- if template -->
+- Add the path to `Project.modules` in [project_init.py](../tools/project_init.py). Keep the target blocks laid
+  out as in `feature/settings`: the generator removes them by pattern. Follow
+  [template maintenance](../.agents/skills/template-maintenance/SKILL.md) for source sets other than `commonMain`.
+<!-- endif -->
 
 ### What checks enforce
 
@@ -53,6 +69,20 @@ to a rail at 600 dp of available width. Cover route changes in
 <!-- if desktop -->
 [NavigationTest](../shared/src/jvmTest/kotlin/com/alad1nks/startkmp/ui/NavigationTest.kt)
 exercises both widths, clicks, restoration and Back locally.
+<!-- endif -->
+
+### Add a destination
+
+- `Navigator.kt` — a `Route` with its `path` and a `parsePath` case.
+- `NavigationShell.kt` — an `entry` in `entryProvider` and, for a menu item, a `Destination`.
+- The title in every `strings.xml` under `resources/src/commonMain/composeResources`.
+- `NavigatorTest` — repeat selection, links, Back and the saved path. Then update the path list above.
+<!-- if android -->
+- Android — the first path segment as `android:host` in the VIEW [intent filter](../androidApp/src/main/AndroidManifest.xml).
+<!-- endif -->
+<!-- if desktop -->
+- Desktop — `NavigationTest` and `AppScreenshotTest`. Every reference that shows the bar or rail changes:
+  follow the [screenshot workflow](../.agents/skills/screenshot-workflow/SKILL.md).
 <!-- endif -->
 
 ### Entry points and restoration

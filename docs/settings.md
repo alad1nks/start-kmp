@@ -35,7 +35,29 @@ looks up a language-prefixed resource, then the default language variant, then t
 `strings.xml`. The unqualified `values/` directory supplies the default. Keep its code aligned
 with the fallback in `AppResource.kt`. Language names in `values/languages.xml` use the original resource.
 Keep translation keys identical across locales and align `Language` with the picker in `SettingsScreen`.
+
+### Add a language
+
+- `values-<code>/strings.xml` beside `values/strings.xml` with the same keys, and `language_<code>` in `values/languages.xml`.
+- `"<code>" to "values-<code>"` in the `prepareLocalizedResources` map. A code missing there silently shows the default.
+- An entry in `Language.kt`, then a picker row and its import in `SettingsScreen.kt`.
+<!-- if android -->
+- Android — `androidApp/src/debug/res/values-<code>/catalog.xml` with the keys of the default catalog.
+<!-- endif -->
+<!-- if ios -->
+- iOS — the code in `knownRegions` in [project.pbxproj](../iosApp/iosApp.xcodeproj/project.pbxproj)
+  and in `CFBundleLocalizations` in [Info.plist](../iosApp/iosApp/Info.plist).
+<!-- endif -->
+<!-- if desktop -->
+- Desktop — an assertion in `AppResourceTest`. The Settings references change:
+  follow the [screenshot workflow](../.agents/skills/screenshot-workflow/SKILL.md).
+<!-- endif -->
 <!-- if template -->
+- Template — skip the iOS item: the generator writes both lists. Add the code to `LANGUAGES`, the prompt,
+  the `--languages` help and the per-code entries of `render` in [project_init.py](../tools/project_init.py).
+- Template — `LANGUAGES` and the expected lists in [test_project_init.py](../tools/test_project_init.py),
+  then the language lists in [README](../README.md).
+
 The generator derives the default from the first enabled code in `LANGUAGES` order.
 It also sets the iOS regions and bundle localizations, Android catalog fallback and Web page language.
 <!-- endif -->

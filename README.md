@@ -329,13 +329,16 @@ and checks the English fallback without rendering the UI.
 
 ### Screenshot tests
 
-Roborazzi Desktop checks Home with a bar and a rail, Settings in system light and dark mode, selecting dark mode and Russian, and
-selecting light mode and Kazakh in a wide window. Tests use fixed platform and version strings,
-360 × 640 or 960 × 640 dimensions and zero pixel tolerance. References live in
+Roborazzi Desktop checks two suites. `AppScreenshotTest` covers Home with a bar and a rail, Settings in
+system light and dark mode, selecting dark mode and Russian, and selecting light mode and Kazakh in a
+wide window. `DesignSystemScreenshotTest` covers a compact form with a field error, a dark Russian
+error state at 1.5 font scale and a wide Kazakh empty state. Tests use fixed platform and version
+strings, 360 × 640 or 960 × 640 dimensions and zero pixel tolerance. References live in
 `shared/src/jvmTest/screenshots/`. Both workflows use `ubuntu-latest`, Amazon Corretto 21 and Xvfb.
 
-Run `./gradlew :shared:jvmTest detekt` locally. The screenshot tests compile and
-skip rendering. Only GitHub Actions records or verifies images.
+Run `./gradlew :shared:jvmTest detekt` locally. The interaction tests run, including `NavigationTest`.
+The screenshot cases compile and are skipped whole, with their interactions and assertions.
+Only GitHub Actions records or verifies images.
 
 On each PR the read-only `screenshots` job runs `:shared:verifyRoborazziJvm`. Missing, changed
 or unused references fail the check. Open the **screenshots** artifact for the Roborazzi HTML
