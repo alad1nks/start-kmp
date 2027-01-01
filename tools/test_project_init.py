@@ -26,6 +26,13 @@ RESOURCES = Path("resources/src/commonMain/composeResources")
 CATALOGS = ((RESOURCES, "strings.xml"), ("androidApp/src/debug/res", "catalog.xml"))
 LANGUAGES = {"en": "English", "ru": "Russian", "kk": "Kazakh"}
 ROLES = {"explorer", "reviewer", "verifier"}
+SOURCES = "com/alad1nks/startkmp"
+# Tracked files that a full project omits. A path ending in a slash covers the directory.
+TEMPLATE_ONLY = {".agents/skills/pr-workflow/", ".agents/skills/template-maintenance/", ".github/rulesets/main.json",
+                 ".github/scripts/", ".github/workflows/build-and-deploy.yml",
+                 ".github/workflows/create-release-mobile.yml", ".github/workflows/release-mobile.yml",
+                 "setup.sh", "tools/"}
+PRIVATE = (".git", "local.properties", "release-key.jks", ".env")
 PLATFORM_TERMS = {
     "android": r"Android\b|androidApp|androidMain|assembleDebug|\bAGP\b|build-android",
     "ios": r"\biOS\b|iosApp|iosMain|iosSimulator|Xcode|build-ios",
@@ -111,14 +118,14 @@ class SetupTest(unittest.TestCase):
             target = cls.template / path
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(ROOT / path, target)
-        for path in (".git", "local.properties", "release-key.jks", ".env"):
+        for path in PRIVATE:
             (cls.template / path).write_bytes(b"private\x00startkmp")
 
     def setup_project(self, *args, answers="", success=True):
         result = subprocess.run(["./setup.sh", *args], input=answers, text=True,
                                 capture_output=True, cwd=self.template)
         self.assertEqual(result.returncode, 0 if success else 2, result.stdout + result.stderr)
-        return result.stdout
+        return result.stdout + result.stderr
 
     def check_links(self, root, source, text):
         root = root.resolve()
@@ -204,6 +211,118 @@ class SetupTest(unittest.TestCase):
                 self.setup_project(*OPTIONS, "--output", target, success=False)
                 self.assertFalse(target.exists())
 
+    def test_changed_template_contracts_fail_before_writing(self):
+        desktop, mobile, kazakh = ("--platforms", "desktop"), ("--platforms", "ios"), ("--languages", "kk")
+        job = "  wrapper-validation:\n    runs-on: ubuntu-latest\n    steps:\n      - run: true\n\n"
+        region = "\t\t\t\ten,\n"
+        # Template path, its text, the edit, setup options and the reported contract. Empty text appends the edit.
+        cases = (
+            ("settings.gradle.kts", 'include(":core:data")', 'include(":core:data") // data', (), "one include("),
+            ("settings.gradle.kts", 'include(":core:data")\n', "", (), "one include("),
+            ("core/designsystem/build.gradle.kts", "    jvm()\n", "    jvm {\n    }\n", ("--platforms", "android"),
+             "jvm remains without desktop"),
+            ("feature/settings/build.gradle.kts", "", "\ndependencies {\n    androidRuntimeClasspath(libs.compose.uiTooling)\n}\n",
+             mobile, "androidRuntimeClasspath remains without android"),
+            ("core/model/build.gradle.kts", "    android {\n", "    android { // library\n", mobile,
+             "android remains without android"),
+            ("core/model/build.gradle.kts", "    js {\n", "    js(IR) {\n", mobile, "js remains without web"),
+            ("core/model/build.gradle.kts", "    iosArm64()\n", "    iosArm64()\n\n", desktop, "iosArm64 remains without ios"),
+            ("shared/build.gradle.kts", "\ndependencies {\n", "\ndependencies { // debug\n", mobile, "matched 0 times"),
+            ("shared/build.gradle.kts", "    listOf(\n", "    listOf( // devices\n", desktop, "matched 0 times"),
+            ("resources/build.gradle.kts", 'mapOf("en" to "values", ', 'mapOf(\n            "en" to "values", ', (), "mapOf"),
+            ("gradle/libs.versions.toml", 'agp = "', 'androidGradlePlugin = "', mobile, "no entry starts with 'agp '"),
+            ("gradle.properties", "", "\norg.gradle.parallel=true\n", (), "android.* properties after #Android"),
+            ("gradle.properties", "#Android\n", "# Android\n", (), "android.* properties after #Android"),
+            (".editorconfig", "max_line_length = 120", "max_line_length = off", (), "max_line_length"),
+            (".github/workflows/pr-checks.yml", "  pr-ready:\n", job + "  pr-ready:\n", (), "wrapper-validation"),
+            (".github/workflows/pr-checks.yml", "  project-init:\n", "  project-init: # template\n", (), "unreadable job id"),
+            (".github/workflows/pr-checks.yml", "android ios desktop web", "android ios web desktop", (), "android ios desktop web"),
+            ("tools/project_init.py", 'LANGUAGES = ("en", "ru", "kk")', 'LANGUAGES = ("en", "ru", "kk", "de")', (),
+             "Keep LANGUAGES and the NAME(\"code\") entries"),
+            (f"core/model/src/commonMain/kotlin/{SOURCES}/core/model/Language.kt", 'KAZAKH("kk"),', 'KAZAKH("kk"),\n    GERMAN("de"),',
+             (), "Keep LANGUAGES and the NAME(\"code\") entries"),
+            (f"core/model/src/commonMain/kotlin/{SOURCES}/core/model/Language.kt", 'RUSSIAN("ru"),', 'RUSSIAN("ru"), // Cyrillic',
+             kazakh, "Language.kt"),
+            (f"feature/settings/src/commonMain/kotlin/{SOURCES}/feature/settings/SettingsScreen.kt",
+             "Language.RUSSIAN to Res.string.language_ru,", "Language.RUSSIAN to\n    Res.string.language_ru,", kazakh,
+             "Removed language remains"),
+            (f"feature/settings/src/commonMain/kotlin/{SOURCES}/feature/settings/SettingsScreen.kt",
+             "Language.RUSSIAN to Res.string.language_ru,", "Pair(Language.RUSSIAN, Res.string.language_ru),", kazakh,
+             "SettingsScreen.kt"),
+            (f"feature/settings/src/jvmTest/kotlin/{SOURCES}/feature/settings/NewTest.kt", None,
+             "package com.alad1nks.startkmp.feature.settings\n\nval language = Language.RUSSIAN\n", (*desktop, *kazakh),
+             "Removed language remains in feature/settings/src/jvmTest/kotlin/kz/example/dala/feature/settings/NewTest.kt"),
+            (f"resources/src/commonMain/kotlin/{SOURCES}/resources/AppResource.kt", '"en_$key"', '"en_" + key', (), "en_$key"),
+            (f"resources/src/jvmTest/kotlin/{SOURCES}/resources/AppResourceTest.kt",
+             'assertEquals("Settings", getString(title.localized("fr")))',
+             'assertEquals(\n    "Settings",\n    getString(title.localized("fr")),\n)', (), "AppResourceTest.kt"),
+            (f"resources/src/jvmTest/kotlin/{SOURCES}/resources/AppResourceTest.kt", "FallsBackToEnglish", "UsesEnglish", (),
+             "FallsBackToEnglish"),
+            (f"shared/src/jvmTest/kotlin/{SOURCES}/ui/AppScreenshotTest.kt", "fun homeCompact", "fun homeSmall", kazakh,
+             "homeCompact"),
+            (f"shared/src/jvmTest/kotlin/{SOURCES}/ui/AppScreenshotTest.kt", 'systemLanguage = "en"', "systemLanguage = null",
+             kazakh, "systemLanguage"),
+            (f"core/storage/common/src/commonMain/kotlin/{SOURCES}/core/storage/common/StorageImpl.kt", '= "language"',
+             '= "locale"', (), "StorageImpl.kt"),
+            (f"desktopApp/src/main/kotlin/{SOURCES}/main.kt", 'title = "startkmp"', 'title = "Start"', (), "main.kt"),
+            (str(RESOURCES / "values/languages.xml"), 'name="language_ru"', "name='language_ru'", kazakh, "languages.xml"),
+            ("androidApp/src/main/res/values/strings.xml", ">startkmp<", "> startkmp <", (), "strings.xml"),
+            ("webApp/src/webMain/resources/index.html", 'lang="en"', "lang='en'", (), "index.html"),
+            ("webApp/src/webMain/resources/index.html", "<title>startkmp</title>", "<title>Start</title>", (), "index.html"),
+            ("iosApp/Configuration/Config.xcconfig", ".startkmp$(TEAM_ID)", ".startkmp.$(TEAM_ID)", (), "Config.xcconfig"),
+            ("iosApp/iosApp.xcodeproj/project.pbxproj", "developmentRegion = en;", 'developmentRegion = "en";', (),
+             "developmentRegion"),
+            ("iosApp/iosApp.xcodeproj/project.pbxproj", region, region.replace("en", '"en"'), (), "project.pbxproj"),
+            ("iosApp/iosApp/Info.plist", '<plist version="1.0">\n<dict>', '<plist version="1.0">\n  <dict>', (), "Info.plist"),
+        )
+        target = self.work / "contracts"
+        for path, old, new, options, error in cases:
+            with self.subTest(path=path, new=new):
+                source = self.template / path
+                original = None if old is None else source.read_text()
+                if old:
+                    self.assertIn(old, original)
+                source.write_text(original.replace(old, new) if old else (original or "") + new)
+                try:
+                    message = self.setup_project(*OPTIONS, *options, "--output", target, success=False)
+                    preview = self.setup_project(*OPTIONS, *options, "--output", target, "--dry-run", success=False)
+                finally:
+                    source.unlink() if old is None else source.write_text(original)
+                    shutil.rmtree(target, ignore_errors=True)
+                self.assertEqual(preview, message)
+                self.assertIn(error, message)
+                self.assertNotIn("Traceback", message)
+                self.assertEqual(message.splitlines()[-1].split(": ")[:2], ["setup.sh", "error"])
+                self.assertFalse(target.exists())
+        self.setup_project(*OPTIONS, "--output", target, "--dry-run")
+
+    def test_languages_have_one_list(self):
+        source = self.template / "tools/project_init.py"
+        original = source.read_text()
+        self.addCleanup(source.write_text, original)
+        source.write_text(original.replace('LANGUAGES = ("en", "ru", "kk")', 'LANGUAGES = ("en", "ru", "kk", "de")'))
+        self.assertIn("comma-separated en,ru,kk,de (default all)", self.setup_project("--help"))
+        self.assertIn("Languages (en,ru,kk,de) [all]", self.setup_project(answers="A\nb\nkz.example\n\n\n", success=False))
+
+    def test_long_names_fit_or_name_the_option_to_shorten(self):
+        limit = int(re.search(r"^max_line_length = (\d+)$", (self.template / ".editorconfig").read_text(), re.M)[1])
+        longest = {"--package": "kz." + "a" * 52, "--project-name": "A" * 53, "--app-name": "Ы" * 97}
+        out = self.work / "long"
+        self.setup_project("--non-interactive", *itertools.chain(*longest.items()), "--output", out)
+        sources = [*out.rglob("*.kt"), *out.rglob("*.kts")]
+        self.assertTrue(sources)
+        for source in sources:
+            for line in source.read_text().splitlines():
+                if not line.startswith(("package ", "import ")):
+                    self.assertLessEqual(len(line), limit, source)
+        for option, value in longest.items():
+            with self.subTest(option=option):
+                names = {**longest, option: value + "a"}
+                message = self.setup_project("--non-interactive", *itertools.chain(*names.items()),
+                                             "--output", self.work / "too-long", success=False)
+                self.assertRegex(message, rf"\.kts?:\d+ has {limit + 1} columns, over the limit of {limit}: shorten {option}\n")
+                self.assertFalse((self.work / "too-long").exists())
+
     def test_full_project_includes_modules_sources_and_namespaced_keys(self):
         out = self.work / "full"
         self.setup_project(*OPTIONS, "--output", out)
@@ -216,7 +335,7 @@ class SetupTest(unittest.TestCase):
                 self.assertTrue((root / module / "build.gradle.kts").is_file(), module)
         sources = {p.relative_to(self.template).as_posix() for p in self.template.rglob("*.kt")}
         self.assertEqual({p.relative_to(out).as_posix() for p in out.rglob("*.kt")},
-                         {p.replace("com/alad1nks/startkmp/", "kz/example/dala/") for p in sources})
+                         {p.replace(SOURCES + "/", "kz/example/dala/") for p in sources})
 
         def keys(root):
             source = next((root / "core/storage/common").rglob("StorageImpl.kt")).read_text()
@@ -229,6 +348,32 @@ class SetupTest(unittest.TestCase):
             return dict(constants)
 
         self.assertEqual(keys(out), {name: "kz.example.dala." + value for name, value in keys(self.template).items()})
+
+    def check_omissions(self, out):
+        def listed(path):
+            return {e for e in TEMPLATE_ONLY if path == e or e.endswith("/") and path.startswith(e)}
+
+        shipped = {p.relative_to(out).as_posix() for p in out.rglob("*") if p.is_file()}
+        omitted = {p.relative_to(self.template).as_posix() for p in self.template.rglob("*") if p.is_file()}
+        omitted = {p for p in omitted if p.replace(SOURCES, "kz/example/dala") not in shipped} - set(PRIVATE)
+        self.assertEqual({p for p in omitted if not listed(p)}, set(), "Ship these inputs or list them")
+        self.assertEqual({p for p in shipped if listed(p)}, set(), "Shipped despite TEMPLATE_ONLY")
+        self.assertEqual(TEMPLATE_ONLY - set().union(*map(listed, omitted)), set(), "Stale TEMPLATE_ONLY entry")
+
+    def test_full_project_omits_only_template_files(self):
+        out = self.work / "omissions"
+        self.setup_project(*OPTIONS, "--output", out)
+        self.check_omissions(out)
+        for path in ("androidApp/src/main/res/values/backup_rules.xml", "webApp/src/webMain/resources/favicon.svg",
+                     "docs/new.md", ".github/workflows/new.yml"):
+            with self.subTest(path=path):
+                extra = self.template / path
+                extra.write_text("new input")
+                try:
+                    with self.assertRaisesRegex(AssertionError, "Ship these inputs"):
+                        self.check_omissions(out)
+                finally:
+                    extra.unlink()
 
     def test_translation_keys_match_within_each_catalog(self):
         for folder, filename in CATALOGS:
@@ -302,7 +447,7 @@ class SetupTest(unittest.TestCase):
                     self.assertTrue(any((logger / "commonMain").rglob("Logger.kt")))
                     self.assertTrue(any((logger / "commonTest").rglob("LoggerTest.kt")))
                     common_tests = out / "shared/src/commonTest"
-                    self.assertIn('"kz.example.dala://home"', next(common_tests.rglob("NavigatorTest.kt")).read_text())
+                    self.assertIn('SCHEME = "kz.example.dala://"', next(common_tests.rglob("NavigatorTest.kt")).read_text())
                     self.assertTrue((out / "feature/settings/build.gradle.kts").is_file())
                     self.assertIn("pull_request:", ci)
                     self.assertEqual(ci.count("  lint:"), 1)
@@ -451,17 +596,32 @@ class SetupTest(unittest.TestCase):
         self.assertIn('systemLanguage = "kk"', suite)
         self.assertIn('fun homeCompact()', suite)
         self.assertIn('import androidx.compose.ui.test.assertIsSelected', suite)
+        self.assertNotRegex(suite, "assertTextEquals|performClick")
         self.assertIn('System.getenv("GITHUB_ACTIONS")', suite)
         self.assertNotIn("Русский", suite)
         settings = next(out.rglob("SettingsViewModelTest.kt")).read_text()
         self.assertIn('"kz.example.dala.dark_theme"', settings)
         self.assertNotRegex(settings, r"Language\.(RUSSIAN|ENGLISH)")
+        self.assertIn('DARK_THEME = "kz.example.dala.dark_theme"', settings)
         resources = next(out.rglob("AppResourceTest.kt")).read_text()
         self.assertNotRegex(resources, r'localized\("(en|ru)"')
         self.assertIn('localized("kk")', resources)
         self.assertFalse(list((out / "shared/src/jvmTest").rglob("*.png")))
         self.assertIn("Generate screenshots", (out / "README.md").read_text())
         self.assertIn("default branch", (out / ".agents/skills/screenshot-workflow/SKILL.md").read_text())
+
+    def test_language_subset_keeps_imports_that_remaining_screenshots_use(self):
+        source = self.template / f"shared/src/jvmTest/kotlin/{SOURCES}/ui/AppScreenshotTest.kt"
+        original = source.read_text()
+        self.addCleanup(source.write_text, original)
+        source.write_text(original.replace('onNodeWithTag("bar").assertExists()', 'onNodeWithTag("bar").performClick()'))
+        out = self.work / "imports"
+        self.setup_project(*OPTIONS, "--platforms", "desktop", "--languages", "ru", "--output", out)
+        suite = next(out.rglob("AppScreenshotTest.kt")).read_text()
+        self.assertIn("import androidx.compose.ui.test.performClick\n", suite)
+        self.assertNotIn("assertTextEquals", suite)
+        for name in ("getValue", "setValue", "ExperimentalTestApi", "assumeTrue"):
+            self.assertRegex(suite, rf"import .+\.{name}\n")
 
     def test_preview_validation_and_output_protection(self):
         out = self.work / "preview"

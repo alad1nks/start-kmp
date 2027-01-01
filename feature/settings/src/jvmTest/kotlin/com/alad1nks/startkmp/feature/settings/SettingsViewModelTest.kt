@@ -23,6 +23,10 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
+// Raw stored keys, declared once to keep the lines that use them short.
+private const val DARK_THEME = "dark_theme"
+private const val LANGUAGE = "language"
+
 class SettingsViewModelTest {
     @Test
     fun restoresChoicesAndReturnsToSystem() =
@@ -46,8 +50,8 @@ class SettingsViewModelTest {
                 model.selectTheme(ThemeMode.SYSTEM)
                 model.selectLanguage(Language.SYSTEM)
                 model.await(SettingsState())
-                assertNull(preferences.getBoolean("dark_theme").first())
-                assertEquals("system", preferences.getString("language").first())
+                assertNull(preferences.getBoolean(DARK_THEME).first())
+                assertEquals("system", preferences.getString(LANGUAGE).first())
             }
             session(file) { model, _ ->
                 assertEquals(SettingsState(), model.state.first())
@@ -58,11 +62,11 @@ class SettingsViewModelTest {
     fun readsExistingKeysAndFallsBackForUnknownLanguage() =
         withPreferences { file ->
             session(file) { model, preferences ->
-                preferences.setBoolean("dark_theme", false)
-                preferences.setString("language", "ru")
+                preferences.setBoolean(DARK_THEME, false)
+                preferences.setString(LANGUAGE, "ru")
                 assertEquals(SettingsState(ThemeMode.LIGHT, Language.RUSSIAN), model.state.first())
-                preferences.setBoolean("dark_theme", true)
-                preferences.setString("language", "unknown")
+                preferences.setBoolean(DARK_THEME, true)
+                preferences.setString(LANGUAGE, "unknown")
                 assertEquals(SettingsState(ThemeMode.DARK, Language.SYSTEM), model.state.first())
             }
         }

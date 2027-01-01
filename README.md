@@ -104,7 +104,9 @@ Read the generated README for platform commands. Configure your own Git remote b
 The generator runs no Git, Gradle or network commands. It excludes Git metadata, local properties,
 build outputs, signing keys, setup tools and mobile release automation. It copies the Gradle wrapper JAR,
 icons and any selected screenshot references byte for byte. It checks generated paths and text
-for leftover `startkmp`, `start-kmp` and `alad1nks` identifiers before writing.
+for leftover `startkmp`, `start-kmp` and `alad1nks` identifiers before writing. It also stops
+before writing when a template line it rewrites no longer matches, when generated Kotlin still
+names a removed language or when a generated Kotlin line is too long for Detekt.
 
 ### Options and limitations
 
@@ -117,6 +119,11 @@ for leftover `startkmp`, `start-kmp` and `alad1nks` identifiers before writing.
   Use up to 100 characters with at least two dot-separated segments of lowercase ASCII letters and digits, each beginning
   with a letter. Avoid language keywords and the reserved prefixes `android`, `java` and `kotlin`.
   Compose Resources uses `<package>.resources` as configured in `resources/build.gradle.kts`.
+- Long names must also fit the 120-column `max_line_length` from `.editorconfig` in generated
+  Kotlin and Gradle scripts. With Desktop the package can have up to 55 characters and the display
+  name up to 97, where each `"`, `\` and `$` counts twice. Without Desktop the package can have
+  up to 75 characters with Android and 80 otherwise. The project name can have up to 53 characters,
+  or 80 for Web alone. Setup reports the file, the line and the option to shorten.
 - `--platforms` accepts `android,ios,desktop,web` or any nonempty subset. Only selected apps,
   targets, storage backends and PR checks are included. Desktop includes the JVM tests,
   Roborazzi and the manual screenshot workflow. iOS includes the shared simulator tests
