@@ -177,6 +177,7 @@ there alone. Choose the Claude Code tools of a new shared role in `ROLE_TOOLS` i
 [.claude/settings.json](.claude/settings.json) asks before a push, PR, workflow run or release,
 denies reading signing files and editing reference screenshots, and runs a
 [hook](.claude/hooks/block-local-screenshots.sh) that blocks `GITHUB_ACTIONS` assignments and Roborazzi tasks.
+On Windows the hook needs the shell of Git for Windows and does nothing without it.
 These are guard rails against accidents, not a security boundary.
 
 Every app gets the tool, the settings and a copy of each role and skill it includes. The hook and the screenshot

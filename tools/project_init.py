@@ -505,7 +505,8 @@ def readme(project):
     guards = " and denies reading signing files"
     if "desktop" in project.platforms:
         guards = (", denies reading signing files and editing reference screenshots, "
-                  "and blocks local screenshot rendering")
+                  "and blocks local screenshot rendering. "
+                  "On Windows the blocking needs the shell of Git for Windows")
     return (f"# {project.name}\n\nBase package `{project.package}`. "
             f"Enabled languages are {', '.join(project.languages)}. The default values directory uses {project.languages[0]}.\n\n"
             "Start with [AGENTS.md](AGENTS.md) for checks and "
