@@ -3,12 +3,14 @@ name: PR checks
 on:
   pull_request:
     branches: [ main, master ]
+  # Generate screenshots starts this for the commit it pushes. A manual run has no base and runs every check.
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: pr-checks-${{ github.event.pull_request.number }}
+  group: pr-checks-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -133,7 +135,7 @@ jobs:
       - run: ./gradlew :androidApp:assembleDebug
       - uses: actions/upload-artifact@v7.0.2
         with:
-          name: debug-apk-pr-${{ github.event.pull_request.number }}
+          name: debug-apk-pr-${{ github.event.pull_request.number || 'manual' }}
           path: androidApp/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           overwrite: true
@@ -180,7 +182,7 @@ jobs:
           test -s styles.css
       - uses: actions/upload-artifact@v7.0.2
         with:
-          name: web-pr-${{ github.event.pull_request.number }}
+          name: web-pr-${{ github.event.pull_request.number || 'manual' }}
           path: |
             webApp/build/dist/js/productionExecutable/
             !webApp/build/dist/js/productionExecutable/**/*.map

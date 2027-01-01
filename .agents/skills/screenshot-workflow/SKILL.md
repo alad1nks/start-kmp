@@ -22,8 +22,19 @@ description: Diagnose Roborazzi differences, bootstrap a new repository or refre
    `gh run list --workflow generate-screenshots.yml --branch <branch> --json databaseId,headSha,status`,
    then `gh run watch <run-id> --exit-status`. Inspect **generated-screenshot-reports** on failure.
    If the branch advanced, reconcile changes and recheck the SHA before any authorized retry.
-5. The full run records, cleans and verifies. It pushes a PNG-only commit if needed.
+5. The full run records, cleans and verifies without write access. A separate job without
+   Gradle accepts only PNG files with plain names and pushes a PNG-only commit if needed.
    Run `git pull --ff-only origin <branch>` and `git diff --no-renames --name-status <sha> HEAD`.
    Inspect every added, changed and deleted image in `shared/src/jvmTest/screenshots/`,
-   including old versions of deletions. Investigate unrelated changes. Report the run, SHA
-   and review outcome. Confirm the read-only PR check on the resulting revision when available.
+   including old versions of deletions. Investigate unrelated changes.
+6. A push by the workflow raises no PR event. If the run pushed and the branch has an open PR
+   targeting main or master, its `recheck` job starts every PR check on the new commit.
+   Match `headSha` to the pulled HEAD using
+   `gh run list --workflow pr-checks.yml --branch <branch> --event workflow_dispatch --json databaseId,headSha,status,conclusion`,
+   then `gh run watch <run-id> --exit-status`. That run tests the branch head, not the merge
+   with the base. Without an open PR, opening one starts the checks. If `recheck` failed, the
+   lead needs authorization to run `gh workflow run pr-checks.yml --ref <branch>`.
+   <!-- if web -->
+   The PR comment and web preview keep describing the previous commit until the next PR event.
+   <!-- endif -->
+   Report the run, SHA, review outcome and the PR check result for the resulting revision.

@@ -344,10 +344,13 @@ report, comparison images and JVM test results. Reports are retained for 14 days
 For the first run in a new repository, install the workflow on the default branch before dispatching it
 on a feature branch. Follow [screenshot-workflow](.agents/skills/screenshot-workflow/SKILL.md)
 for authorization, SHA checks, recording and review of additions, changes and deletions.
+[Manual and release workflows](#manual-and-release-workflows) explains how references are published
+and how the pushed commit gets PR checks.
 
 ## GitHub Actions
 
 [PR checks](.github/workflows/pr-checks.yml) runs for PRs targeting `main` or `master`.
+A manual run on a branch executes every job for that ref.
 New pushes cancel earlier checks for the same PR. Jobs use read-only repository access,
 discard checkout credentials and run without signing secrets or a Gradle dependency cache.
 JVM jobs use Amazon Corretto 21 to match `gradle/gradle-daemon-jvm.properties`.
@@ -371,14 +374,14 @@ produce artifacts or a new web preview.
 For both forks and same-repository PRs, `changes` loads the [selection rules](.github/ci/affected_checks.py)
 from the base commit and compares the unique merge base with the PR head using local Git
 history. Renames count as a deletion and an addition. Missing rules, unavailable history,
-multiple merge bases and an empty diff all select the full suite.
+multiple merge bases and an empty diff all select the full suite. So does a manual run, which has no base commit.
 
 ### PR jobs and artifacts
 
 | Job | What it verifies or uploads |
 | --- | --- |
 | `changes` | Selects checks from the complete PR diff |
-| `project-init` | Generator, documentation, Skill and role tests plus offline tests for check selection, PR reports and preview handling |
+| `project-init` | Generator, documentation, Skill and role tests plus offline tests for workflow permissions and secrets, screenshot publishing, check selection, PR reports and preview handling |
 | `unit-tests` | `./gradlew jvmTest -x :shared:jvmTest` runs the other modules' JVM tests without rendering screenshots |
 | `screenshots` | Runs the full `:shared:jvmTest` suite through Roborazzi and uploads the `screenshots` report even on failure |
 | `build-android` | `:androidApp:assembleDebug` and the `debug-apk-pr-<number>` artifact |
@@ -443,9 +446,10 @@ and effective branch rules.
 ### PR results and web previews
 
 [PR results](.github/workflows/pr-results.yml) takes effect once installed on the default branch.
-After a successful or failed run it updates one bot comment with the head commit, overall result,
+After a successful or failed PR run it updates one bot comment with the head commit, overall result,
 elapsed time and links to the run and individual jobs. Each row shows the job status and duration.
 Available downloads include the debug APK, screenshot report and web bundle even if a check fails.
+Manual runs of **PR checks**, including the one started by **Generate screenshots**, are not reported.
 
 The Roborazzi section shows total, unchanged, changed, added and recorded counts and lists up
 to ten failing filenames. For changed or missing references, sign in to GitHub, click
@@ -481,10 +485,28 @@ for this repository. The report works without hosting credentials.
 
 | Workflow | Trigger | Configured behavior |
 | --- | --- | --- |
-| [generate-screenshots.yml](.github/workflows/generate-screenshots.yml) | Manual run on a feature branch | Record, verify and commit screenshot references |
+| [generate-screenshots.yml](.github/workflows/generate-screenshots.yml) | Manual run on a feature branch | Record and verify screenshot references, commit the validated PNG files and start PR checks for that commit |
 | [build-and-deploy.yml](.github/workflows/build-and-deploy.yml) | Manual run on any branch | Publish the signed APK to `startkmp/<branch>/startkmp.apk` in `alad1nks/alad1nks.github.io` |
 | [create-release-mobile.yml](.github/workflows/create-release-mobile.yml) | Manual run on `main` | Create the next version branch and start Release mobile |
 | [release-mobile.yml](.github/workflows/release-mobile.yml) | Dispatch on `release-mobile/X.Y` | Publish signed APK and AAB files and upload the iOS app to TestFlight |
+
+**Generate screenshots** records, cleans and verifies in a job with a read-only token and no stored
+credentials. A second job without Gradle takes `shared/src/jvmTest/screenshots/` as an artifact.
+It accepts only files directly in that directory that start with the PNG signature and have names
+made of letters, digits, `.`, `_` and `-` ending in `.png`. It replaces the references with them,
+including deletions, and pushes the commit. Anything else fails the run before the commit.
+
+A push by the workflow token raises no PR event. When the run pushed and the branch has an open PR
+targeting `main` or `master`, the `recheck` job dispatches **PR checks** for the new commit. That run
+executes every job on the branch head rather than the merge with the base, reports `pr-ready` on the
+commit and names its artifacts `debug-apk-pr-manual` and `web-pr-manual`. **PR results** ignores it,
+so the PR comment and web preview keep describing the previous commit until the next PR event, such
+as a new push or reopening the PR. If `recheck` fails, run **PR checks** on the branch manually.
+
+Android CI and Release mobile read signing and publishing secrets only in jobs that declare the
+`release` environment. Their build jobs get a read-only token and discard checkout credentials.
+Only `post-build` keeps a token in its checkout, to push to the publishing repository, and it runs
+no build code. Set up the environment as described in [Release secrets](#release-secrets).
 
 If adapting this checkout directly, replace or remove `post-build`, update the commit author
 and artifact paths, and configure signing for your own release builds.
@@ -519,10 +541,27 @@ The built-in `GITHUB_TOKEN` needs `contents: write` and `actions: write`. Allow 
   The build number uses `(run_number // 100 + 1).(run_number % 100).run_attempt`.
   Run 123 produces `2.23.1`, then `2.23.2` on retry. Retry the latest run to keep numbers increasing.
 
-#### Repository secrets
+#### Release secrets
 
-Add these under **Settings → Secrets and variables → Actions**. The first three rows also apply
-to the manual Android CI workflow. Local debug builds need none of these secrets.
+Every job that reads these secrets declares the GitHub environment `release`: `build` and `post-build`
+in Android CI, and `build`, `ios-release` and `post-build` in Release mobile. A workflow file on any
+pushed branch can read repository-level secrets, so keep them in the environment and let its
+reviewers approve each run. A repository admin sets this up once.
+
+1. In **Settings → Environments**, create `release`. Otherwise GitHub creates it unprotected on
+   the first run, and secrets stored at repository level keep resolving.
+2. Enable **Required reviewers** and add the people who may approve signing and publishing.
+   With more than one maintainer, also enable **Prevent self-review**. Each waiting job then needs
+   approval under **Review deployments**, and `post-build` asks again after the build.
+   The workflow file comes from the selected branch, so check the run's branch and commit before approving.
+   Protection rules for private repositories depend on the GitHub plan.
+3. Optionally limit **Deployment branches and tags** to `main` and `release-mobile/*`.
+   Android CI then stops working on other branches.
+4. Add the secrets below as environment secrets of `release`. Then delete their copies under
+   **Settings → Secrets and variables → Actions**, which any branch can still read.
+
+The first three rows also apply to the manual Android CI workflow. Local debug builds need none
+of these secrets.
 
 | Secret | Value |
 | --- | --- |
