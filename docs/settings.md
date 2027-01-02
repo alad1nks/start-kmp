@@ -61,8 +61,7 @@ Keep translation keys identical across locales and align `Language` with the pic
 - Template — the code at the end of `LANGUAGES` in [project_init.py](../tools/project_init.py) and in
   [test_project_init.py](../tools/test_project_init.py). The prompt and the help follow it.
 - Template — a `generated-projects` value in [pr-checks.yml](../.github/workflows/pr-checks.yml) that makes the
-  language the default of one project, and its row in [test_prepare_checks.py](../tools/test_prepare_checks.py).
-  Skip this once every project has its own default.
+  language the default of one project. Skip this once every project has its own default.
 
 The generator derives the default from the first enabled code in `LANGUAGES` order.
 It also sets the iOS regions and bundle localizations, Android catalog fallback and Web page language.
