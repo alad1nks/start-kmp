@@ -409,11 +409,12 @@ def render(path, text, project):
             text = swap(path, text, 'systemLanguage = "en"', f'systemLanguage = "{default}"')
         elif path.endswith("/AppResourceTest.kt"):
             text = swap(path, text, "FallsBackToEnglish", "FallsBackToDefault")
-            text = swap(path, text, 'assertEquals("Settings", getString(title.localized("fr")))',
-                        f'assertEquals(getString(title.localized("{default}")), getString(title.localized("fr")))')
+            text = swap(path, text, 'assertEquals("Settings", getString(title.localized("xx")))',
+                        f'assertEquals(getString(title.localized("{default}")), getString(title.localized("xx")))')
             for code in removed:
-                # A test need not mention every language. plan() rejects the references that remain.
-                text = re.sub(rf'^.*(?:language_{code}|localized\("{code}"\)).*\n', "", text, flags=re.M)
+                # A test need not mention every language. Only a whole assertion on one line can go.
+                # plan() rejects the references that remain.
+                text = re.sub(rf'^ *assert\w+\(.*(?:language_{code}\b|localized\("{code}"\)).*\)\n', "", text, flags=re.M)
         elif path.endswith("/SettingsViewModelTest.kt"):
             for code in removed:
                 # Unchecked for the same reason.
@@ -440,8 +441,12 @@ def render(path, text, project):
         text = swap(path, text, ".startkmp$(TEAM_ID)", "")
     elif path.endswith("project.pbxproj"):
         text = swap(path, text, "developmentRegion = en;", f"developmentRegion = {default};")
-        text = swap(path, text, "\t\t\t\ten,\n", "".join(f"\t\t\t\t{code},\n" for code in project.languages))
+        regions = "".join(f"\t\t\t\t{code},\n" for code in project.languages)
+        text = swap(path, text, "knownRegions = (\n\t\t\t\ten,\n\t\t\t\tBase,\n\t\t\t);",
+                    f"knownRegions = (\n{regions}\t\t\t\tBase,\n\t\t\t);")
     elif path.endswith("Info.plist"):
+        if "CFBundleLocalizations" in text:
+            raise ValueError(f"Template contract changed in {path}: the generator writes CFBundleLocalizations itself")
         locales = "".join(f"\t\t<string>{code}</string>\n" for code in project.languages)
         text = swap(path, text, '<plist version="1.0">\n<dict>', '<plist version="1.0">\n<dict>\n'
                     "\t<key>CFBundleDisplayName</key>\n"

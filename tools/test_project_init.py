@@ -314,8 +314,12 @@ class SetupTest(unittest.TestCase):
              "Removed language remains in feature/settings/src/jvmTest/kotlin/kz/example/dala/feature/settings/NewTest.kt"),
             (f"resources/src/commonMain/kotlin/{SOURCES}/resources/AppResource.kt", '"en_$key"', '"en_" + key', (), "en_$key"),
             (f"resources/src/jvmTest/kotlin/{SOURCES}/resources/AppResourceTest.kt",
-             'assertEquals("Settings", getString(title.localized("fr")))',
-             'assertEquals(\n    "Settings",\n    getString(title.localized("fr")),\n)', (), "AppResourceTest.kt"),
+             'assertEquals("Settings", getString(title.localized("xx")))',
+             'assertEquals(\n    "Settings",\n    getString(title.localized("xx")),\n)', (), "AppResourceTest.kt"),
+            (f"resources/src/jvmTest/kotlin/{SOURCES}/resources/AppResourceTest.kt",
+             'assertEquals("Баптаулар", getString(title.localized("kk")))',
+             'assertEquals(\n    "Баптаулар",\n    getString(title.localized("kk")),\n)', ("--languages", "en"),
+             "Removed language remains in resources/src/jvmTest/kotlin/kz/example/dala/resources/AppResourceTest.kt"),
             (f"resources/src/jvmTest/kotlin/{SOURCES}/resources/AppResourceTest.kt", "FallsBackToEnglish", "UsesEnglish", (),
              "FallsBackToEnglish"),
             (f"shared/src/jvmTest/kotlin/{SOURCES}/ui/AppScreenshotTest.kt", "fun homeCompact", "fun homeSmall", kazakh,
@@ -333,7 +337,11 @@ class SetupTest(unittest.TestCase):
             ("iosApp/iosApp.xcodeproj/project.pbxproj", "developmentRegion = en;", 'developmentRegion = "en";', (),
              "developmentRegion"),
             ("iosApp/iosApp.xcodeproj/project.pbxproj", region, region.replace("en", '"en"'), (), "project.pbxproj"),
+            ("iosApp/iosApp.xcodeproj/project.pbxproj", "\t\t\t\tBase,\n", "\t\t\t\tBase,\n\t\t\t\tde,\n", (), "knownRegions"),
             ("iosApp/iosApp/Info.plist", '<plist version="1.0">\n<dict>', '<plist version="1.0">\n  <dict>', (), "Info.plist"),
+            ("iosApp/iosApp/Info.plist", '<plist version="1.0">\n<dict>\n', '<plist version="1.0">\n<dict>\n'
+             "\t<key>CFBundleLocalizations</key>\n\t<array>\n\t\t<string>de</string>\n\t</array>\n", (),
+             "the generator writes CFBundleLocalizations itself"),
             (f"shared/src/jvmTest/kotlin/{SOURCES}/ui/AppScreenshotTest.kt", "    @Test\n    fun homeCompact()",
              "    @Test\n    fun profile() = Unit\n\n    @Test\n    fun homeCompact()", kazakh, "AppScreenshotTest.kt"),
             (".claude/settings.json", "/jvmTest/screenshots/**)", "/jvmTest/**)", mobile,
@@ -711,7 +719,8 @@ class SetupTest(unittest.TestCase):
                     self.assertEqual((out / "shared/src/jvmTest").exists(), "desktop" in platforms)
 
     def test_languages_and_fallback(self):
-        for codes in ("KK", "kk,RU", "en,kk", "ru", "EN", "ru,en", "kk,en,ru"):
+        # Each language alone is the default of one project.
+        for codes in (*(code.upper() for code in LANGUAGES), "kk,RU", "en,kk", "ru,en", "kk,en,ru"):
             out = self.work / codes
             self.setup_project(*OPTIONS, "--languages", codes, "--platforms", "Android, iOS, Web", "--output", out)
             language = next(out.rglob("Language.kt")).read_text()
