@@ -18,7 +18,8 @@ description: Maintain setup.sh, generated project contents or platform selection
 3. `gradle` and `render` edit some template lines by pattern and fail with an error when a pattern
    stops matching. Keep those lines in shape or change the pattern in the same edit. Portable Markdown
    has platform and template conditions only, so keep language codes and names out of it.
-4. Extend [setup tests](../../../tools/test_project_init.py) for expected output and omissions.
+4. Extend [setup tests](../../../tools/test_project_init.py) for expected output and omissions. They pick up
+   a new module by themselves, so assert only what some selections get and others omit.
    For CI changes check [job selection](../../../.github/ci/affected_checks.py) and the
    [final verdict](../../../.github/workflows/pr-checks.yml). Keep the direct needs list complete.
 5. The setup tests copy only tracked files, so have the lead stage new inputs with `git add <paths>`

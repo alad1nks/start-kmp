@@ -9,7 +9,7 @@ Start with [settings.gradle.kts](../settings.gradle.kts) for module names and ea
 | --- | --- |
 | [shared](../shared) | App root, Home, navigation and dependency assembly. Connects features and core modules to platform adapters. |
 | [feature/settings](../feature/settings) | Screen, state and ViewModel. Uses domain, model, design system and resources. |
-| [core/designsystem](../core/designsystem) | `AppTheme`, typography, shapes, `AppSpacing` and reusable controls. Uses resources for default labels. |
+| [core/designsystem](../core/designsystem) | `AppTheme`, typography, shapes, `AppSpacing` and reusable controls in the package `feature.designsystem`. Uses resources for default labels. |
 | [resources](../resources) | Compose resources and `appString` for the active app language. |
 | [core/domain](../core/domain) | Use cases and their implementations. Depends on data and model. |
 | [core/data](../core/data) | Repositories map between model and storage/common. |
@@ -25,6 +25,7 @@ in its own source set and supplies a concrete `AppPreferences`. Keep platform de
 ### Add a feature module
 
 - Copy [feature/settings/build.gradle.kts](../feature/settings/build.gradle.kts) to `feature/<name>/`.
+  Keep its plugins and targets and cut `sourceSets` down to the dependencies the module uses.
 <!-- if android -->
 - Android — give the copy its own `namespace`.
 <!-- endif -->
@@ -58,9 +59,9 @@ Check transitive dependencies and Koin resolution at startup as well. See the
 ## Navigation
 
 [Navigator](../shared/src/commonMain/kotlin/com/alad1nks/startkmp/navigation/Navigator.kt)
-owns a typed `Route`. Home anchors the stack. Settings adds one entry with a `Section` argument.
-About opens Settings at its last section. Selecting Settings again returns to Appearance.
-Repeated selections never grow the stack. Back from Settings returns Home.
+owns a typed `Route`. Home anchors the stack and any other route adds one entry. `goBack` returns Home.
+Repeated selections never grow the stack. Settings takes a `Section` argument: About opens it at its
+last section, and selecting Settings again returns to Appearance.
 
 The paths `home`, `settings` and `settings/about` encode the route and argument.
 `Navigator.saver` restores a saved path through `parsePath` and falls back to Home for obsolete paths.
@@ -76,19 +77,25 @@ exercises both widths, clicks, restoration and Back locally.
 ### Add a destination
 
 - `Navigator.kt` — a `Route` with its `path` and a `parsePath` case.
-- `NavigationShell.kt` — an `entry` in `entryProvider` and, for a menu item, a `Destination`.
+- `NavigationShell.kt` — an `entry` in `entryProvider` and, for a menu item, a `Destination`. `App.kt` passes in
+  the screen of a feature module, like `settings`. Leave out the `Surface` and `safeDrawingPadding` that
+  `SettingsScreen` has: the shell supplies both, as `HomeScreen` shows.
 - The title in every `strings.xml` under `resources/src/commonMain/composeResources`.
 - `NavigatorTest` — repeat selection, links, Back and the saved path. Then update the path list above.
+- Entry points hand every link to `parsePath` and need no change.
 <!-- if android -->
-- Android — the first path segment as `android:host` in the VIEW [intent filter](../androidApp/src/main/AndroidManifest.xml).
+- Android — only the manifest: the first path segment as `android:host` in the VIEW
+  [intent filter](../androidApp/src/main/AndroidManifest.xml). Without it the app builds but the link does not open it.
 <!-- endif -->
 <!-- if desktop -->
-- Desktop — `NavigationTest` and `AppScreenshotTest`. Every reference that shows the bar or rail changes:
-  follow the [screenshot workflow](../.agents/skills/screenshot-workflow/SKILL.md).
+- Desktop — `NavigationTest` and, for a menu item, a compact and a wide case in `AppScreenshotTest` like those of Home.
+  Its `checkScreen` expects a menu item and a path without a slash, so extend it for any other route.
+  Find nodes by test tag, because labels follow the language. A menu item changes every reference of `AppScreenshotTest`
+  and none of `DesignSystemScreenshotTest`: follow the [screenshot workflow](../.agents/skills/screenshot-workflow/SKILL.md).
 <!-- endif -->
 <!-- if template -->
 - Template — the case list under Screenshot tests in [README](../README.md#screenshot-tests). For fewer languages
-  the generator replaces the cases before `homeCompact`. Place a new one after it and leave translated text out.
+  the generator replaces the cases before `homeCompact`, so place a new one after it.
 <!-- endif -->
 
 ### Entry points and restoration
@@ -102,12 +109,15 @@ Invalid incoming links leave the current screen in place. Custom schemes have no
 **Android** — [MainActivity](../androidApp/src/main/kotlin/com/alad1nks/startkmp/MainActivity.kt)
 handles launch and subsequent VIEW intents. Keep [intent filters](../androidApp/src/main/AndroidManifest.xml)
 in sync with route hosts. Activity restoration uses `rememberSaveable`. System Back at Home passes to the system.
+Try a link with `adb shell am start -a android.intent.action.VIEW -d com.alad1nks.startkmp://settings/about`.
+To check restoration, put the app in the background, run `adb shell am kill com.alad1nks.startkmp` and reopen it from Recents.
 <!-- endif -->
 
 <!-- if ios -->
 **iOS** — [ContentView](../iosApp/iosApp/ContentView.swift) passes its navigator to
 [MainViewController](../shared/src/iosMain/kotlin/com/alad1nks/startkmp/MainViewController.kt)
-and forwards `onOpenURL`. State lives with the scene. A fresh process starts at Home unless linked.
+and forwards `onOpenURL`. State lives with the scene and is not saved: a fresh process starts at Home unless linked.
+Try a link with `xcrun simctl openurl booted com.alad1nks.startkmp://settings/about`.
 Check the Compose [start-edge swipe](https://kotlinlang.org/docs/multiplatform/whats-new-compose-110.html)
 with `NavDisplay`.
 <!-- endif -->
@@ -115,7 +125,7 @@ with `NavDisplay`.
 <!-- if desktop -->
 **Desktop** — the [window](../desktopApp/src/main/kotlin/com/alad1nks/startkmp/main.kt)
 reads the first launch argument, e.g. `./gradlew :desktopApp:run --args=com.alad1nks.startkmp://settings/about`.
-Check Esc and Home. The route lives in memory for the window lifetime. There is no OS URI registration.
+Check Esc and Home. The route lives in memory for the window lifetime and is not saved. There is no OS URI registration.
 <!-- endif -->
 
 <!-- if web -->
@@ -123,7 +133,8 @@ Check Esc and Home. The route lives in memory for the window lifetime. There is 
 uses [BrowserNavigation](../shared/src/jsMain/kotlin/com/alad1nks/startkmp/navigation/BrowserNavigation.kt).
 Fragments such as `#/settings/about` work under any static base path. App selections push history
 when the route changes. Back, Forward, reload and fragment edits restore from the URL without
-pushing another entry. Empty or unknown fragments open Home. Back from a directly loaded link can leave the site.
+pushing another entry, so Back can lead to a route other than Home. Empty or unknown fragments
+open Home. Back from a directly loaded link can leave the site.
 <!-- endif -->
 
 ### Design references

@@ -14,8 +14,9 @@ ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / ".agents/prepare-checks.sh"
 WORKFLOW = ROOT / ".github/workflows/copilot-setup-steps.yml"
 CHECKS = ROOT / ".github/workflows/pr-checks.yml"
-sys.path.insert(0, str(ROOT / ".github/ci"))
+sys.path[:0] = [str(ROOT / ".github/ci"), str(ROOT / "tools")]
 import pr_results
+import project_init
 
 
 class PrepareChecksTest(unittest.TestCase):
@@ -269,6 +270,11 @@ class GeneratedProjectsTest(unittest.TestCase):
                           for project, options in chosen.items()},
                          {"android": ("android", "kk"), "desktop": ("desktop", "kk,ru"),
                           "ios-web": ("ios,web", "en,ru"), "limits": ("all", "all")})
+        defaults = {next(code for code in project_init.LANGUAGES
+                         if options["--languages"] == "all" or code in options["--languages"].split(","))
+                    for options in chosen.values()}
+        self.assertEqual(len(defaults), min(len(project_init.LANGUAGES), len(chosen)),
+                         "Give each project in generated-projects of pr-checks.yml its own default language.")
         for project, options in chosen.items():
             with self.subTest(project=project):
                 self.assertEqual(len(options), 5)

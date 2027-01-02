@@ -270,6 +270,14 @@ class TemplateGuidanceTest(unittest.TestCase):
                     self.assertLessEqual(lines, limit, f"{path} has {lines} lines. {advice}")
         self.assertEqual(kinds, set(budgets))
 
+    def test_docs_link_every_module(self):
+        linked = [posixpath.normpath(posixpath.join("docs", unquote(urlsplit(link).path))) + "/"
+                  for name in self.tree.guidance if name.startswith("docs/") for _, link in links(self.tree.read(name))]
+        for module in sorted(self.tree.modules):
+            folder = module[1:].replace(":", "/") + "/"
+            self.assertTrue(any(path.startswith(folder) for path in linked),
+                            f"docs/ never links {folder[:-1]}. Link it, for example in the module table of docs/architecture.md.")
+
     def test_every_skill_is_linked(self):
         linked = {posixpath.normpath(unquote(urlsplit(link).path))
                   for name in ("AGENTS.md", "README.md") for _, link in links(self.tree.read(name))}

@@ -1,16 +1,16 @@
 # Working in this project
 
-Read the [architecture and navigation map](docs/architecture.md) and follow [Settings](docs/settings.md)
-from UI to persistence. Where these instructions and the code disagree, the code is the source of
-truth: keep working code as it is and report the mismatch.
+Read the [architecture and navigation map](docs/architecture.md). For state or storage also follow
+[Settings](docs/settings.md) from UI to persistence. Where these instructions and the code disagree,
+the code is the source of truth: keep working code as it is and report the mismatch.
 
 - Model screens and ViewModels on `:feature:settings`. Keep shared controls and tokens in
   `:core:designsystem`. Wire Koin through `CommonModules` and `PlatformModules` in `:shared`.
   For a new module follow [Add a feature module](docs/architecture.md#add-a-feature-module).
 - Follow `SettingsViewModel` → `:core:domain` → `SettingsRepository` → `Storage` / `StorageImpl`
   → `AppPreferences`. Preserve existing keys and check defaults, restart, reset and failed writes.
-- Use `appString` from `:resources`. Keep translations and `prepareLocalizedResources` aligned with
-  the default language in `values/`. Check the enabled languages in [README](README.md).
+- Use `appString` from `:resources`. Give every `strings.xml` the keys of the default language in `values/`.
+  `prepareLocalizedResources` lists languages, not keys. Check the enabled languages in [README](README.md).
   [Add a language](docs/settings.md#add-a-language) lists every file to change.
 - For routes, follow [Add a destination](docs/architecture.md#add-a-destination) and check `Navigator`,
   `NavigationShell`, [restoration](docs/architecture.md#entry-points-and-restoration), repeat selection,
@@ -46,12 +46,13 @@ the checks once. Its header lists the hosts a build needs.
   `./gradlew detekt --auto-correct --rerun`, review the diff and rerun the check.
   Keep [ktlint settings](config/detekt/detekt.yml) aligned with [.editorconfig](.editorconfig).
 <!-- if template -->
-- Generator, instructions and CI — `python3 -m unittest discover -s tools` in a POSIX Git checkout.
+- Generator, translations, instructions and CI — once the lead has staged new files, run
+  `python3 -m unittest discover -s tools` in a POSIX Git checkout.
   Follow [template maintenance](.agents/skills/template-maintenance/SKILL.md) for new inputs.
 <!-- endif -->
 <!-- if android -->
-- Android — `./gradlew :androidApp:assembleDebug` with the SDK installed.
-  `./gradlew testAndroidHostTest` runs the `commonTest` tests on the host JVM.
+- Android — `./gradlew :androidApp:assembleDebug`. `./gradlew testAndroidHostTest` runs the `commonTest` tests
+  on the host JVM. Only these two need the SDK.
 <!-- endif -->
 <!-- if ios -->
 - iOS — `./gradlew iosSimulatorArm64Test` on an Apple silicon Mac with an iOS Simulator.
@@ -75,7 +76,8 @@ Follow the [screenshot workflow](.agents/skills/screenshot-workflow/SKILL.md) fo
 
 ## Coordination
 
-Work solo for small changes. For independent tasks, assign one editor per file and clear boundaries.
+Work solo for small changes and be the lead yourself. For independent tasks, assign one editor per file
+and clear boundaries.
 Use [explorer](.codex/agents/explorer.toml) to trace code, [verifier](.codex/agents/verifier.toml)
 for checks and [reviewer](.codex/agents/reviewer.toml) for independent review.
 Claude Code reads copies of the roles and skills under `.claude`. Edit only the sources. PR checks run

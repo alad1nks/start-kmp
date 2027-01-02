@@ -14,7 +14,7 @@ Run [setup.sh](#creating-your-own-project) to generate an independent app with a
 - An About section with the app version and platform.
 - A Gradle version catalog and Detekt with the official ktlint wrapper.
 
-Home opens first on all platforms. [Navigation](docs/architecture.md#navigation) connects it to Settings and handles deep links.
+Home opens first on all platforms. [Navigation](docs/architecture.md#navigation) covers the other screens and deep links.
 The template does not include a network layer or a database.
 The sections below the setup guide describe the full template checkout.
 
@@ -95,7 +95,7 @@ cd start-kmp
 ```
 
 Enter the display name, Gradle project name and base package. Press Enter at the last two
-prompts to include all four platforms and all three languages. To preview the same process
+prompts to include all platforms and languages. To preview the same process
 without writing files, run `./setup.sh --dry-run`.
 
 For an unattended build, pass `--non-interactive` and all three names. For example, preview
@@ -152,7 +152,7 @@ names a removed language or when a generated Kotlin line is too long for Detekt.
   region and Web page language. Other enabled languages get qualified directories.
   The settings picker includes only enabled languages. With Desktop and a subset of languages,
   run **Generate screenshots** on a feature branch in the generated repository before the first PR.
-  The template references show all three languages and only apply to the full language selection.
+  The template references show several languages and only apply to the full language selection.
 - `--output` specifies a new path outside the template, relative to the current working directory
   or absolute. The parent must exist. Existing destinations, including empty directories and
   symlinks, are rejected. The default is a sibling directory named after the Gradle project.
@@ -201,7 +201,7 @@ rule ship only with Desktop. [.gitattributes](.gitattributes) keeps shell script
 Run `python3 -m unittest discover -s tools` in a POSIX Git checkout (Python 3.11+ for TOML parsing).
 [Setup tests](tools/test_project_init.py) copy working files listed by `git ls-files` under `build/`.
 New untracked files can be missing even when running setup directly works. Include new inputs in
-the index before testing. The suite checks all 15 platform combinations, language subsets, a fourth language,
+the index before testing. The suite checks all 15 platform combinations, language subsets, an added language,
 module and source coverage, key prefixes, translation parity, instructions, the Claude Code copies and CI selection.
 PR checks generate four projects and run their checks in `generated-projects`. Build other affected variants
 with `sh .agents/prepare-checks.sh` in the generated project. Review runtime behavior and the accuracy

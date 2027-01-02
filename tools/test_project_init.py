@@ -403,6 +403,16 @@ class SetupTest(unittest.TestCase):
         self.assertIn(f"comma-separated {','.join(LANGUAGES)},qq (default all)", self.setup_project("--help"))
         self.assertIn(f"Languages ({','.join(LANGUAGES)},qq) [all]", self.setup_project(answers="A\nb\nkz.example\n\n\n", success=False))
 
+    def test_readme_and_the_resource_test_cover_every_language(self):
+        readme = (self.template / "README.md").read_text()
+        *names, last = LANGUAGES.values()
+        for words in (f"{', '.join(names)} and {last} translations", f"`--languages` accepts `{','.join(LANGUAGES)}`",
+                      f"language in {' → '.join(LANGUAGES).upper()} order"):
+            self.assertIn(words, readme)
+        suite = (self.template / f"resources/src/jvmTest/kotlin/{SOURCES}/resources/AppResourceTest.kt").read_text()
+        for code in LANGUAGES:
+            self.assertIn(f'localized("{code}")', suite)
+
     def test_another_language_needs_one_line_in_each_list(self):
         # The template items of "Add a language" in docs/settings.md, applied for a made-up code.
         kotlin = f"src/commonMain/kotlin/{SOURCES}"
@@ -604,8 +614,13 @@ class SetupTest(unittest.TestCase):
                     settings = (out / "settings.gradle.kts").read_text()
                     scripts = "\n".join(p.read_text() for p in out.rglob("build.gradle.kts"))
                     ci = (out / ".github/workflows/pr-checks.yml").read_text()
-                    self.assertIn('include(":feature:settings")', settings)
-                    self.assertIn("projects.feature.settings", scripts)
+                    # Every feature that the app includes has its script there, and some script depends on it.
+                    features = re.findall(r'^include\(":(feature:.+)"\)$', settings, re.M)
+                    self.assertIn("feature:settings", features)
+                    self.assertCountEqual(features, [":".join(p.parent.relative_to(out).parts)
+                                                     for p in (out / "feature").rglob("build.gradle.kts")])
+                    accessors = {re.sub(r"[-_](\w)", lambda m: m[1].upper(), name).replace(":", ".") for name in features}
+                    self.assertEqual(accessors, set(re.findall(r"\bprojects\.(feature\.[\w.]+)", scripts)))
                     self.assertIn('include(":core:logger")', settings)
                     self.assertIn("projects.core.logger", (out / "shared/build.gradle.kts").read_text())
                     logger = out / "core/logger/src"
@@ -613,7 +628,6 @@ class SetupTest(unittest.TestCase):
                     self.assertTrue(any((logger / "commonTest").rglob("LoggerTest.kt")))
                     common_tests = out / "shared/src/commonTest"
                     self.assertIn('SCHEME = "kz.example.dala://"', next(common_tests.rglob("NavigatorTest.kt")).read_text())
-                    self.assertTrue((out / "feature/settings/build.gradle.kts").is_file())
                     self.assertIn("pull_request:", ci)
                     self.assertEqual(ci.count("  lint:"), 1)
                     self.assertIn("run: ./gradlew detekt\n", ci)
@@ -759,6 +773,19 @@ class SetupTest(unittest.TestCase):
         self.assertEqual(list((debug / "res").iterdir()), [debug / "res/values"])
         self.assertEqual(ET.parse(debug / "res/values/catalog.xml").findtext("string"), "Каталог компонентов")
 
+    def test_android_manifest_and_docs_cover_every_route(self):
+        # Without its host the app builds, but Android does not open it for the link. No other test notices.
+        navigator = (self.template / f"shared/src/commonMain/kotlin/{SOURCES}/navigation/Navigator.kt").read_text()
+        # Every literal in parsePath is a path, or the fixed part such as "notes/" of a path with an argument.
+        paths = re.findall(r'"([^"]+)"', re.search(r"\bfun parsePath\(.+?(?=\n\S)", navigator, re.S)[0])
+        manifest = (self.template / "androidApp/src/main/AndroidManifest.xml").read_text()
+        self.assertIn("home", paths)
+        self.assertEqual(set(re.findall(r'android:scheme="com\.alad1nks\.startkmp" android:host="([^"]+)"', manifest)),
+                         {path.split("/")[0] for path in paths})
+        architecture = (self.template / "docs/architecture.md").read_text()
+        for path in paths:
+            self.assertIn(f"`{path}" if path.endswith("/") else f"`{path}`", architecture)
+
     def test_desktop_subset_uses_its_own_screenshot_references(self):
         out = self.work / "desktop-kk"
         self.setup_project(*OPTIONS, "--platforms", "desktop", "--languages", "kk", "--output", out)
@@ -767,7 +794,9 @@ class SetupTest(unittest.TestCase):
         self.assertIn('systemLanguage = "kk"', suite)
         self.assertIn('fun homeCompact()', suite)
         self.assertIn('import androidx.compose.ui.test.assertIsSelected', suite)
-        self.assertNotRegex(suite, "assertTextEquals|performClick")
+        # Cases for every language find nodes by tag. Only the fixed version and platform read the same in each of them.
+        self.assertLessEqual(set(re.findall(r'(?:Text|TextEquals|TextContains|ContentDescription)\("([^"]*)"', suite)),
+                             {"1.0.0", "Desktop · Java 21"})
         self.assertIn('System.getenv("GITHUB_ACTIONS")', suite)
         self.assertNotIn("Русский", suite)
         settings = next(out.rglob("SettingsViewModelTest.kt")).read_text()
