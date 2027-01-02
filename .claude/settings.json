@@ -1,0 +1,40 @@
+{
+  "permissions": {
+    "ask": [
+      "Bash(git push *)",
+      "Bash(gh pr create *)",
+      "Bash(gh pr merge *)",
+      "Bash(gh workflow run *)",
+      "Bash(gh run rerun *)",
+      "Bash(gh release create *)",
+      "PowerShell(git push *)",
+      "PowerShell(gh pr create *)",
+      "PowerShell(gh pr merge *)",
+      "PowerShell(gh workflow run *)",
+      "PowerShell(gh run rerun *)",
+      "PowerShell(gh release create *)"
+    ],
+    "deny": [
+      "Read(/**/*.jks)",
+      "Read(/**/*.keystore)",
+      "Read(/**/*.p12)",
+      "Read(/**/*.p8)",
+      "Read(/**/*.mobileprovision)",
+      "Edit(/shared/src/jvmTest/screenshots/**)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "hook=\"$CLAUDE_PROJECT_DIR/.claude/hooks/block-local-screenshots.sh\"; [ ! -f \"$hook\" ] || sh \"$hook\"",
+            "onFailure": "continue"
+          }
+        ]
+      }
+    ]
+  }
+}

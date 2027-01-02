@@ -28,6 +28,7 @@ jobs:
             exit 1
           fi
 
+      # Keeps the workflow token for the branch push below. Only scripts from main run here.
       - uses: actions/checkout@v7.0.1
         with:
           ref: main

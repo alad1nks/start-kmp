@@ -14,7 +14,7 @@ Run [setup.sh](#creating-your-own-project) to generate an independent app with a
 - An About section with the app version and platform.
 - A Gradle version catalog and Detekt with the official ktlint wrapper.
 
-Home opens first on all platforms. [Navigation](docs/architecture.md#navigation) connects it to Settings and handles deep links.
+Home opens first on all platforms. [Navigation](docs/architecture.md#navigation) covers the other screens and deep links.
 The template does not include a network layer or a database.
 The sections below the setup guide describe the full template checkout.
 
@@ -60,6 +60,22 @@ Git and an installed JDK are required. Gradle daemon JVM criteria are defined in
 If a matching JVM is unavailable, Gradle can download it using the URLs in that file; the first build needs network access.
 The Android setting `jvmTarget = JVM_11` controls bytecode compatibility, not the JVM used to run Gradle.
 
+A JDK 21 from another vendor is not accepted for the daemon, also not through `JAVA_HOME`: Gradle then
+downloads the Amazon JDK. The header of [.agents/prepare-checks.sh](.agents/prepare-checks.sh) is the
+single list of hosts a build needs, with the Web-only ones marked.
+
+To prepare a restricted or cloud environment, allow those hosts and run `sh .agents/prepare-checks.sh` once.
+The header also shows how to call it in the setup script of a cloud environment.
+[copilot-setup-steps.yml](.github/workflows/copilot-setup-steps.yml) runs it for the GitHub Copilot coding agent.
+The script runs `./gradlew help`, `detekt` and the local checks of each platform present, skips Android
+without a configured SDK and never renders screenshots. iOS and the browser tests need a Mac and Chrome, so it
+leaves them out. Pass `desktop`, `android` or `web` to narrow the run.
+
+Maven Central may answer HTTP 429 (Too Many Requests) to shared outbound addresses such as cloud sandboxes.
+In a disposable environment add `--maven-central-mirror`: it writes a user-level Gradle init script that
+resolves Maven Central from its Google-hosted mirror. After a successful preparation
+`./gradlew --offline detekt` and `./gradlew --offline jvmTest` run without network access.
+
 For Android, install Android SDK Platform 37.1 and configure the SDK path in Android Studio
 or through `sdk.dir` in a local `local.properties` file, which is excluded from Git.
 For iOS, use macOS and Xcode with an SDK that supports the project's deployment target.
@@ -79,7 +95,7 @@ cd start-kmp
 ```
 
 Enter the display name, Gradle project name and base package. Press Enter at the last two
-prompts to include all four platforms and all three languages. To preview the same process
+prompts to include all platforms and languages. To preview the same process
 without writing files, run `./setup.sh --dry-run`.
 
 For an unattended build, pass `--non-interactive` and all three names. For example, preview
@@ -102,9 +118,12 @@ git init -b main
 
 Read the generated README for platform commands. Configure your own Git remote before pushing.
 The generator runs no Git, Gradle or network commands. It excludes Git metadata, local properties,
-build outputs, signing keys, setup tools and mobile release automation. It copies the Gradle wrapper JAR,
-icons and any selected screenshot references byte for byte. It checks generated paths and text
-for leftover `startkmp`, `start-kmp` and `alad1nks` identifiers before writing.
+local agent settings and worktrees, build outputs, signing keys, setup tools and mobile release automation.
+It copies the Gradle wrapper JAR, icons and any selected screenshot references byte for byte.
+It writes the Claude Code copies of the roles and skills that the project includes. It checks generated paths and text
+for leftover `startkmp`, `start-kmp` and `alad1nks` identifiers before writing. It also stops
+before writing when a template line it rewrites no longer matches, when generated Kotlin still
+names a removed language or when a generated Kotlin line is too long for Detekt.
 
 ### Options and limitations
 
@@ -114,9 +133,15 @@ for leftover `startkmp`, `start-kmp` and `alad1nks` identifiers before writing.
   Start with an ASCII letter and use letters, digits and single internal hyphens (up to 80 characters).
 - `--package` (alias `--base-package`) sets Kotlin packages and paths, Android namespaces,
   application ID, iOS bundle ID, Desktop entry point and package name, and preference key prefix.
-  Use up to 100 characters with at least two dot-separated segments of lowercase ASCII letters and digits, each beginning
+  Use at least two dot-separated segments of lowercase ASCII letters and digits, each beginning
   with a letter. Avoid language keywords and the reserved prefixes `android`, `java` and `kotlin`.
+  The segments `build`, `captures`, `generated` and `xcuserdata` are refused, because Git or Detekt skips such folders.
   Compose Resources uses `<package>.resources` as configured in `resources/build.gradle.kts`.
+- Long names must also fit the 120-column `max_line_length` from `.editorconfig` in generated
+  Kotlin and Gradle scripts. With Desktop the package can have up to 55 characters and the display
+  name up to 97, where each `"`, `\` and `$` counts twice. Without Desktop the package can have
+  up to 75 characters with Android and 80 otherwise. The project name can have up to 53 characters,
+  or 80 for Web alone. Setup reports the file, the line and the option to shorten.
 - `--platforms` accepts `android,ios,desktop,web` or any nonempty subset. Only selected apps,
   targets, storage backends and PR checks are included. Desktop includes the JVM tests,
   Roborazzi and the manual screenshot workflow. iOS includes the shared simulator tests
@@ -127,7 +152,7 @@ for leftover `startkmp`, `start-kmp` and `alad1nks` identifiers before writing.
   region and Web page language. Other enabled languages get qualified directories.
   The settings picker includes only enabled languages. With Desktop and a subset of languages,
   run **Generate screenshots** on a feature branch in the generated repository before the first PR.
-  The template references show all three languages and only apply to the full language selection.
+  The template references show several languages and only apply to the full language selection.
 - `--output` specifies a new path outside the template, relative to the current working directory
   or absolute. The parent must exist. Existing destinations, including empty directories and
   symlinks, are rejected. The default is a sibling directory named after the Gradle project.
@@ -143,14 +168,30 @@ for changes to the generator or its inputs. Every app includes the [architecture
 [Settings walkthrough](docs/settings.md) and [agent roles](.codex/agents). Only Desktop apps
 include a skill, [screenshot-workflow](.agents/skills/screenshot-workflow/SKILL.md).
 
+Claude Code looks for skills and roles in `.claude/`, not `.agents/` or `.codex/`. Edit them in
+[.agents/skills](.agents/skills) and [.codex/agents](.codex/agents), then run `python3 .github/ci/agent_mirrors.py`
+to rewrite the copies in `.claude/skills` and `.claude/agents`. `--check` only reports, and PR checks fail
+while the copies differ. Each copy names its source in a comment. The tool leaves every other skill and role
+there alone. Choose the Claude Code tools of a new shared role in `ROLE_TOOLS` in
+[agent_mirrors.py](.github/ci/agent_mirrors.py). No shared role may edit files.
+[.claude/settings.json](.claude/settings.json) asks before a push, PR, workflow run or release,
+denies reading signing files and editing reference screenshots, and runs a
+[hook](.claude/hooks/block-local-screenshots.sh) that blocks `GITHUB_ACTIONS` assignments and Roborazzi tasks.
+On Windows the hook needs the shell of Git for Windows and does nothing without it.
+These are guard rails against accidents, not a security boundary.
+
+Every app gets the tool, the settings and a copy of each role and skill it includes. The hook and the screenshot
+rule ship only with Desktop. [.gitattributes](.gitattributes) keeps shell scripts readable after a Windows checkout.
+
 [setup.sh](setup.sh) runs [project_init.py](tools/project_init.py). Follow an input through these steps.
 
 1. Register Gradle projects in [settings.gradle.kts](settings.gradle.kts) and `Project.modules`.
    The latter selects modules for the requested platforms. iOS has an Xcode host outside Gradle.
 2. List build inputs, source sets, tests, resources and portable instructions in `source_patterns`.
    Include specific paths for hidden directories. Keep local settings and template-only tools out.
-3. `plan` remaps paths and the default language folder. `render` rewrites text, including package
-   names, `PREFERENCE_KEYS`, Gradle targets, localized resources and the selected PR jobs.
+3. `plan` remaps paths and the default language folder and adds the Claude Code copies that `agent_mirrors.py`
+   derives from the rendered skills and roles. `render` rewrites text, including package names, `PREFERENCE_KEYS`,
+   Gradle targets, localized resources with one line per language, the selected PR jobs and the Claude Code settings.
    In portable Markdown, wrap platform-specific lines between `<!-- if android ios -->` and
    `<!-- endif -->` on their own lines. Any listed platform enables the block. Use
    `<!-- if template -->` for maintenance steps. Keep blocks separate, without nesting.
@@ -160,9 +201,11 @@ include a skill, [screenshot-workflow](.agents/skills/screenshot-workflow/SKILL.
 Run `python3 -m unittest discover -s tools` in a POSIX Git checkout (Python 3.11+ for TOML parsing).
 [Setup tests](tools/test_project_init.py) copy working files listed by `git ls-files` under `build/`.
 New untracked files can be missing even when running setup directly works. Include new inputs in
-the index before testing. The suite checks all 15 platform combinations, language subsets,
-module and source coverage, key prefixes, translation parity, instructions and CI selection.
-Build affected variants separately. Review runtime behavior and the accuracy of the guidance by hand.
+the index before testing. The suite checks all 15 platform combinations, language subsets, an added language,
+module and source coverage, key prefixes, translation parity, instructions, the Claude Code copies and CI selection.
+PR checks generate four projects and run their checks in `generated-projects`. Build other affected variants
+with `sh .agents/prepare-checks.sh` in the generated project. Review runtime behavior and the accuracy
+of the guidance by hand.
 
 ## Running and building
 
@@ -297,7 +340,8 @@ the default version in `App.kt` (1.0.0). Keep it aligned with the Desktop packag
 Run Detekt from the root to check Kotlin across all platforms, including tests and Gradle Kotlin
 scripts. The second command applies supported fixes in place. Use `--rerun` so Gradle always
 executes the fixes, even when it has a cached report for the same input. Review the diff and run
-the check again.
+the check again. The same command runs `checkLogCalls`, which fails on `println`, `console.log`
+and similar calls outside the platform log sinks.
 
 The official ktlint wrapper takes its settings from [detekt.yml](config/detekt/detekt.yml).
 Keep the formatting rules and Compose and test naming exceptions in sync with [.editorconfig](.editorconfig).
@@ -308,13 +352,17 @@ Run the tests locally from the project root.
 
 ```bash
 ./gradlew jvmTest
-./gradlew :shared:iosSimulatorArm64Test  # Requires an Apple silicon Mac with an iOS Simulator
+./gradlew testAndroidHostTest  # Requires the Android SDK
+./gradlew iosSimulatorArm64Test  # Requires an Apple silicon Mac with an iOS Simulator
 ./gradlew :core:storage:js:jsBrowserTest  # Requires Chrome or CHROME_BIN
 ```
 
 Gradle selects `jvmTest` in every subproject that defines it. New KMP modules with a
-`jvm()` target join the suite automatically. The navigation tests in `shared/src/commonTest`
-run on both the JVM and the iOS Simulator.
+`jvm()` target join the suite automatically, and `iosSimulatorArm64Test` does the same for iOS.
+`testAndroidHostTest` covers modules that call `withHostTest` and runs their `commonTest` sources
+on the host JVM with the Android implementations. The navigation tests in `shared/src/commonTest` and
+the logger tests in `core/logger/src/commonTest` run on the JVM, the Android host and the iOS Simulator.
+In a browser only the storage tests run.
 
 The JVM tests use isolated temporary DataStore files to check migration, failure recovery, selection,
 restoration across sessions and the return to system defaults. The resource test loads translations
@@ -322,13 +370,16 @@ and checks the English fallback without rendering the UI.
 
 ### Screenshot tests
 
-Roborazzi Desktop checks Home with a bar and a rail, Settings in system light and dark mode, selecting dark mode and Russian, and
-selecting light mode and Kazakh in a wide window. Tests use fixed platform and version strings,
-360 × 640 or 960 × 640 dimensions and zero pixel tolerance. References live in
+Roborazzi Desktop checks two suites. `AppScreenshotTest` covers Home with a bar and a rail, Settings in
+system light and dark mode, selecting dark mode and Russian, and selecting light mode and Kazakh in a
+wide window. `DesignSystemScreenshotTest` covers a compact form with a field error, a dark Russian
+error state at 1.5 font scale and a wide Kazakh empty state. Tests use fixed platform and version
+strings, 360 × 640 or 960 × 640 dimensions and zero pixel tolerance. References live in
 `shared/src/jvmTest/screenshots/`. Both workflows use `ubuntu-latest`, Amazon Corretto 21 and Xvfb.
 
-Run `./gradlew :shared:jvmTest detekt` locally. The screenshot tests compile and
-skip rendering. Only GitHub Actions records or verifies images.
+Run `./gradlew :shared:jvmTest detekt` locally. The interaction tests run, including `NavigationTest`.
+The screenshot cases compile and are skipped whole, with their interactions and assertions.
+Only GitHub Actions records or verifies images.
 
 On each PR the read-only `screenshots` job runs `:shared:verifyRoborazziJvm`. Missing, changed
 or unused references fail the check. Open the **screenshots** artifact for the Roborazzi HTML
@@ -337,10 +388,13 @@ report, comparison images and JVM test results. Reports are retained for 14 days
 For the first run in a new repository, install the workflow on the default branch before dispatching it
 on a feature branch. Follow [screenshot-workflow](.agents/skills/screenshot-workflow/SKILL.md)
 for authorization, SHA checks, recording and review of additions, changes and deletions.
+[Manual and release workflows](#manual-and-release-workflows) explains how references are published
+and how the pushed commit gets PR checks.
 
 ## GitHub Actions
 
 [PR checks](.github/workflows/pr-checks.yml) runs for PRs targeting `main` or `master`.
+A manual run on a branch executes every job for that ref.
 New pushes cancel earlier checks for the same PR. Jobs use read-only repository access,
 discard checkout credentials and run without signing secrets or a Gradle dependency cache.
 JVM jobs use Amazon Corretto 21 to match `gradle/gradle-daemon-jvm.properties`.
@@ -348,8 +402,8 @@ JVM jobs use Amazon Corretto 21 to match `gradle/gradle-daemon-jvm.properties`.
 ### Which PR checks run
 
 Every PR gets a status, including documentation changes. The fast `changes` job and the
-template's `project-init` tests always run. Generated projects keep `changes` and only
-the jobs for their enabled platforms.
+template's `project-init` tests always run. The template's `generated-projects` job runs
+whenever `lint` does. Generated projects keep `changes` and only the jobs for their enabled platforms.
 
 | Changed files | Additional checks |
 | --- | --- |
@@ -364,33 +418,41 @@ produce artifacts or a new web preview.
 For both forks and same-repository PRs, `changes` loads the [selection rules](.github/ci/affected_checks.py)
 from the base commit and compares the unique merge base with the PR head using local Git
 history. Renames count as a deletion and an addition. Missing rules, unavailable history,
-multiple merge bases and an empty diff all select the full suite.
+multiple merge bases and an empty diff all select the full suite. So does a manual run, which has no base commit.
 
 ### PR jobs and artifacts
 
 | Job | What it verifies or uploads |
 | --- | --- |
 | `changes` | Selects checks from the complete PR diff |
-| `project-init` | Generator, documentation, Skill and role tests plus offline tests for check selection, PR reports and preview handling |
+| `project-init` | Generator, documentation, Skill and role tests plus offline tests for workflow permissions and secrets, screenshot publishing, check selection, PR reports and preview handling |
+| `generated-projects` | Generates four projects and runs [prepare-checks.sh](.agents/prepare-checks.sh) in each: Android alone, Desktop alone without English, iOS with Web, and all platforms with the longest names the generator accepts |
 | `unit-tests` | `./gradlew jvmTest -x :shared:jvmTest` runs the other modules' JVM tests without rendering screenshots |
 | `screenshots` | Runs the full `:shared:jvmTest` suite through Roborazzi and uploads the `screenshots` report even on failure |
-| `build-android` | `:androidApp:assembleDebug` and the `debug-apk-pr-<number>` artifact |
-| `build-ios` | `:shared:iosSimulatorArm64Test` followed by an unsigned Debug build of the SwiftUI app and Kotlin framework for the iOS Simulator |
+| `build-android` | `testAndroidHostTest` for the `commonTest` sources, `:androidApp:assembleDebug` and the `debug-apk-pr-<number>` artifact |
+| `build-ios` | `iosSimulatorArm64Test` in every module followed by an unsigned Debug build of the SwiftUI app and Kotlin framework for the iOS Simulator |
 | `build-jvm` | `:desktopApp:jar`, including the Desktop entry point |
 | `test-js` | `:core:storage:js:jsBrowserTest` in headless Chrome |
 | `build-js` | `:webApp:jsBrowserDistribution` and the `web-pr-<number>` static site without source maps |
-| `lint` | `detekt` with ktlint rules across the project |
+| `lint` | `agent_mirrors.py --check` for the Claude Code copies, then `detekt` with ktlint rules across the project |
 | `pr-ready` | Requires success for every job except explicitly allowed skips |
 
-`changes` and `project-init` (when present) must succeed. The final `pr-ready` job accepts
-`skipped` only for conditional jobs listed in the JSON array `needs.changes.outputs.skip`.
-An empty array grants no skips. Missing or malformed output, unexpected skips, failures
-and cancellations fail the check. New jobs require success by default.
+`changes` must succeed. `project-init` (when present) has no condition, so it always runs.
+The final `pr-ready` job accepts `skipped` only for conditional jobs listed in the JSON array
+`needs.changes.outputs.skip`. A job without a selection rule, such as `generated-projects`,
+may be skipped only when that array lists `lint`. An empty array grants no skips. Missing or
+malformed output, unexpected skips, failures and cancellations fail the check.
+
+Each `generated-projects` run creates one project with `./setup.sh` under the runner's temporary
+directory and runs the script inside it: Detekt, then the local checks of every platform the project has.
+Projects with Web also run the browser storage tests. A skipped platform fails the run. The script never renders
+screenshots, and Linux cannot build the iOS app, so Detekt alone covers the iOS sources. The step
+**Generate the project** lists the options of each project.
 
 The final job uses `always()` so a failure, cancellation or skip in a dependency cannot
 silently skip the verdict. Its log lists each job and result. Keep every other job in
 its direct `needs` list. The generator rebuilds that list for the selected platforms,
-omitting `project-init`. Run `python3 -m unittest discover -s tools` to test the verdict,
+omitting `project-init` and `generated-projects`. Run `python3 -m unittest discover -s tools` to test the verdict,
 dependency lists for all 15 platform combinations and the disabled ruleset.
 
 Download artifacts from the Actions run while signed in. Retention is 14 days.
@@ -436,9 +498,10 @@ and effective branch rules.
 ### PR results and web previews
 
 [PR results](.github/workflows/pr-results.yml) takes effect once installed on the default branch.
-After a successful or failed run it updates one bot comment with the head commit, overall result,
+After a successful or failed PR run it updates one bot comment with the head commit, overall result,
 elapsed time and links to the run and individual jobs. Each row shows the job status and duration.
 Available downloads include the debug APK, screenshot report and web bundle even if a check fails.
+Manual runs of **PR checks**, including the one started by **Generate screenshots**, are not reported.
 
 The Roborazzi section shows total, unchanged, changed, added and recorded counts and lists up
 to ten failing filenames. For changed or missing references, sign in to GitHub, click
@@ -474,10 +537,30 @@ for this repository. The report works without hosting credentials.
 
 | Workflow | Trigger | Configured behavior |
 | --- | --- | --- |
-| [generate-screenshots.yml](.github/workflows/generate-screenshots.yml) | Manual run on a feature branch | Record, verify and commit screenshot references |
+| [generate-screenshots.yml](.github/workflows/generate-screenshots.yml) | Manual run on a feature branch | Record and verify screenshot references, commit the validated PNG files and start PR checks for that commit |
 | [build-and-deploy.yml](.github/workflows/build-and-deploy.yml) | Manual run on any branch | Publish the signed APK to `startkmp/<branch>/startkmp.apk` in `alad1nks/alad1nks.github.io` |
 | [create-release-mobile.yml](.github/workflows/create-release-mobile.yml) | Manual run on `main` | Create the next version branch and start Release mobile |
 | [release-mobile.yml](.github/workflows/release-mobile.yml) | Dispatch on `release-mobile/X.Y` | Publish signed APK and AAB files and upload the iOS app to TestFlight |
+| [copilot-setup-steps.yml](.github/workflows/copilot-setup-steps.yml) | GitHub Copilot coding agent, a manual run or a PR that changes it or the script | Run [prepare-checks.sh](.agents/prepare-checks.sh) so the agent starts with the wrapper, the JDK and warm caches |
+
+**Generate screenshots** records, cleans and verifies in a job with a read-only token and no stored
+credentials. A second job without Gradle takes `shared/src/jvmTest/screenshots/` as an artifact.
+It accepts only files directly in that directory that start with the PNG signature and have names
+that start with a letter or digit, use only letters, digits, `.`, `_` and `-`, end in `.png`
+and are at most 124 characters long. It replaces the references with them,
+including deletions, and pushes the commit. Anything else fails the run before the commit.
+
+A push by the workflow token raises no PR event. When the run pushed and the branch has an open PR
+targeting `main` or `master`, the `recheck` job dispatches **PR checks** for the new commit. That run
+executes every job on the branch head rather than the merge with the base, reports `pr-ready` on the
+commit and names its artifacts `debug-apk-pr-manual` and `web-pr-manual`. **PR results** ignores it,
+so the PR comment and web preview keep describing the previous commit until the next PR event, such
+as a new push or reopening the PR. If `recheck` fails, run **PR checks** on the branch manually.
+
+Android CI and Release mobile read signing and publishing secrets only in jobs that declare the
+`release` environment. Their build jobs get a read-only token and discard checkout credentials.
+Only `post-build` keeps a token in its checkout, to push to the publishing repository, and it runs
+no build code. Set up the environment as described in [Release secrets](#release-secrets).
 
 If adapting this checkout directly, replace or remove `post-build`, update the commit author
 and artifact paths, and configure signing for your own release builds.
@@ -512,10 +595,27 @@ The built-in `GITHUB_TOKEN` needs `contents: write` and `actions: write`. Allow 
   The build number uses `(run_number // 100 + 1).(run_number % 100).run_attempt`.
   Run 123 produces `2.23.1`, then `2.23.2` on retry. Retry the latest run to keep numbers increasing.
 
-#### Repository secrets
+#### Release secrets
 
-Add these under **Settings → Secrets and variables → Actions**. The first three rows also apply
-to the manual Android CI workflow. Local debug builds need none of these secrets.
+Every job that reads these secrets declares the GitHub environment `release`: `build` and `post-build`
+in Android CI, and `build`, `ios-release` and `post-build` in Release mobile. A workflow file on any
+pushed branch can read repository-level secrets, so keep them in the environment and let its
+reviewers approve each run. A repository admin sets this up once.
+
+1. In **Settings → Environments**, create `release`. Otherwise GitHub creates it unprotected on
+   the first run, and secrets stored at repository level keep resolving.
+2. Enable **Required reviewers** and add the people who may approve signing and publishing.
+   With more than one maintainer, also enable **Prevent self-review**. Each waiting job then needs
+   approval under **Review deployments**, and `post-build` asks again after the build.
+   The workflow file comes from the selected branch, so check the run's branch and commit before approving.
+   Protection rules for private repositories depend on the GitHub plan.
+3. Optionally limit **Deployment branches and tags** to `main` and `release-mobile/*`.
+   Android CI then stops working on other branches.
+4. Add the secrets below as environment secrets of `release`. Then delete their copies under
+   **Settings → Secrets and variables → Actions**, which any branch can still read.
+
+The first three rows also apply to the manual Android CI workflow. Local debug builds need none
+of these secrets.
 
 | Secret | Value |
 | --- | --- |

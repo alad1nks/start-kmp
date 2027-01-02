@@ -8,6 +8,7 @@ naming:
     active: false
 
 style:
+  # checkLogCalls in build.gradle.kts finds the calls that need no import. Keep both sink exclusions aligned.
   ForbiddenImport:
     active: true
     includes: ['**/src/**/*.kt']

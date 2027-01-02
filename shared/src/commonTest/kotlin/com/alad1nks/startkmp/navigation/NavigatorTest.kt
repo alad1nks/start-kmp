@@ -6,6 +6,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 
+private const val SCHEME = "com.alad1nks.startkmp://"
+
 class NavigatorTest {
     private val navigator = Navigator()
 
@@ -14,7 +16,7 @@ class NavigatorTest {
         assertEquals(listOf(Route.Home), navigator.backStack)
         repeat(2) { navigator.navigate(Route.Settings()) }
         assertEquals(listOf(Route.Home, Route.Settings()), navigator.backStack)
-        navigator.openLink("com.alad1nks.startkmp://settings/about")
+        navigator.openLink("${SCHEME}settings/about")
         assertEquals(listOf(Route.Home, Route.Settings(Section.About)), navigator.backStack)
         repeat(2) { navigator.goBack() }
         assertEquals(listOf(Route.Home), navigator.backStack)
@@ -22,12 +24,12 @@ class NavigatorTest {
 
     @Test
     fun invalidLinksDoNotChangeAnOpenScreen() {
-        navigator.openLink("com.alad1nks.startkmp://settings")
-        for (invalid in listOf("other://home", "home", "com.alad1nks.startkmp://settings/bad", "https://home")) {
+        navigator.openLink("${SCHEME}settings")
+        for (invalid in listOf("other://home", "home", "${SCHEME}settings/bad", "https://home")) {
             navigator.openLink(invalid)
             assertEquals(Route.Settings(), navigator.current)
         }
-        navigator.openLink("com.alad1nks.startkmp://home")
+        navigator.openLink("${SCHEME}home")
         assertEquals(Route.Home, navigator.current)
         assertNull(parsePath("settings/about?unknown"))
     }

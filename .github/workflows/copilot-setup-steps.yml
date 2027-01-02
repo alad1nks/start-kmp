@@ -1,0 +1,30 @@
+name: Copilot setup steps
+
+# Environment hook of the GitHub Copilot coding agent, which reads this file from the default branch
+# and requires the job name below. Manual and pull request runs validate a change to the hook itself.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/copilot-setup-steps.yml
+      - .agents/prepare-checks.sh
+
+permissions:
+  contents: read
+
+jobs:
+  copilot-setup-steps:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6.3.0
+        with:
+          java-version: '21'
+          distribution: 'corretto'
+      # Runs the local checks once so that the agent starts with the wrapper, the JDK and warm caches.
+      - run: sh .agents/prepare-checks.sh

@@ -1,0 +1,3 @@
+# A shell cannot read scripts with the CRLF line endings that Git for Windows may check out.
+/gradlew text eol=lf
+*.sh text eol=lf

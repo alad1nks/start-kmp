@@ -13,7 +13,7 @@ class AppResourceTest {
             assertEquals("Settings", getString(title.localized("en")))
             assertEquals("Настройки", getString(title.localized("ru")))
             assertEquals("Баптаулар", getString(title.localized("kk")))
-            assertEquals("Settings", getString(title.localized("fr")))
+            assertEquals("Settings", getString(title.localized("xx")))
             assertEquals("Қазақша", getString(Res.string.language_kk.localized("ru")))
         }
 }

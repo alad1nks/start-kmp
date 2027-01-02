@@ -3,14 +3,21 @@ name: Android CI
 on:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   build:
     if: github.ref_type == 'branch'
     runs-on: ubuntu-latest
+    # Signing secrets belong to this environment so its reviewers approve each run.
+    environment: release
 
     steps:
       - name: Check out code
         uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up JDK 21
         uses: actions/setup-java@v6.3.0
@@ -48,7 +55,10 @@ jobs:
   post-build:
     needs: build
     runs-on: ubuntu-latest
+    environment: release
+    permissions: {}
     steps:
+      # Keeps the publishing token for the push below. This job runs no build code.
       - name: Checkout io repository
         uses: actions/checkout@v7.0.1
         with:

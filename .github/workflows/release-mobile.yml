@@ -27,10 +27,14 @@ jobs:
   build:
     needs: release
     runs-on: ubuntu-latest
+    # Signing secrets belong to this environment so its reviewers approve each run.
+    environment: release
 
     steps:
       - name: Check out code
         uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up JDK 21
         uses: actions/setup-java@v6.3.0
@@ -72,9 +76,12 @@ jobs:
     needs: release
     runs-on: macos-latest
     timeout-minutes: 90
+    environment: release
     steps:
       - name: Check out code
         uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
       - name: Set up JDK 21
         uses: actions/setup-java@v6.3.0
         with:
@@ -115,9 +122,12 @@ jobs:
   post-build:
     needs: [release, build]
     runs-on: ubuntu-latest
+    environment: release
+    permissions: {}
     env:
       ANDROID_RELEASE_DIRECTORY: startkmp/release-${{ needs.release.outputs.version }}
     steps:
+      # Keeps the publishing token for the push below. This job runs no build code.
       - name: Checkout io repository
         uses: actions/checkout@v7.0.1
         with:

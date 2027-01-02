@@ -61,7 +61,13 @@ val prepareLocalizedResources =
         from(source)
         into(localizedResources)
         filteringCharset = "UTF-8"
-        for ((language, folder) in mapOf("en" to "values", "ru" to "values-ru", "kk" to "values-kk")) {
+        val folders =
+            mapOf(
+                "en" to "values",
+                "ru" to "values-ru",
+                "kk" to "values-kk",
+            )
+        for ((language, folder) in folders) {
             from("$source/$folder/strings.xml") {
                 into("values")
                 rename { "strings_$language.xml" }

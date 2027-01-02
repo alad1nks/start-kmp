@@ -41,7 +41,7 @@ class Navigator {
     internal var current by mutableStateOf<Route>(Route.Home)
         private set
 
-    // There are only two top-level destinations. Home always anchors the stack.
+    // Home always anchors the stack. Any other route adds one entry.
     internal val backStack: List<Route>
         get() = if (current == Route.Home) listOf(Route.Home) else listOf(Route.Home, current)
 

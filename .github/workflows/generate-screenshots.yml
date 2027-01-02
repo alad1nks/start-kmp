@@ -29,13 +29,13 @@ jobs:
     needs: validate-branch
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    permissions:
-      contents: write
     steps:
+      # Gradle runs code from the selected branch, so this job gets a read-only token and keeps no credentials.
       - name: Checkout selected revision
         uses: actions/checkout@v7.0.1
         with:
           ref: ${{ github.sha }}
+          persist-credentials: false
 
       - name: Set up JDK
         uses: actions/setup-java@v6.3.0
@@ -52,20 +52,14 @@ jobs:
           xvfb-run --auto-servernum ./gradlew :shared:verifyRoborazziJvm
           jq -e '.summary.unchanged > 0' shared/build/test-results/roborazzi/jvm/results-summary.json
 
-      - name: Commit and push screenshots
-        env:
-          TARGET_BRANCH: ${{ github.ref_name }}
-        run: |
-          screenshots='shared/src/jvmTest/screenshots/*.png'
-          git add -A -- "$screenshots"
-          if git diff --cached --quiet -- "$screenshots"; then
-            echo "Screenshot references are unchanged."
-            exit 0
-          fi
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git commit -m "Update screenshot references on Ubuntu" -- "$screenshots"
-          git push origin "HEAD:refs/heads/$TARGET_BRANCH"
+      - name: Upload screenshot references
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: generated-screenshots
+          path: shared/src/jvmTest/screenshots/
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 1
 
       - name: Upload screenshot reports
         if: always()
@@ -79,4 +73,105 @@ jobs:
             shared/build/reports/tests/jvmTest/
             shared/build/test-results/jvmTest/
             shared/build/test-results/roborazzi/
+          overwrite: true
           retention-days: 14
+
+  publish:
+    needs: generate
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    outputs:
+      pushed: ${{ steps.push.outputs.pushed }}
+    steps:
+      # Keeps the workflow token for the push below. Never run Gradle or scripts from the branch in this job.
+      - name: Checkout selected revision
+        uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ github.sha }}
+
+      - name: Download screenshot references
+        uses: actions/download-artifact@v8.0.2
+        with:
+          name: generated-screenshots
+          path: ${{ runner.temp }}/generated-screenshots
+
+      # The artifact comes from a job that ran branch code. Names are never logged.
+      - name: Replace references with validated PNG files
+        shell: python
+        run: |
+          import os
+          import re
+          import shutil
+          from pathlib import Path
+
+          source = Path(os.environ["RUNNER_TEMP"], "generated-screenshots")
+          target = Path("shared/src/jvmTest/screenshots")
+          name = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,119}\.png")
+          entries = list(os.scandir(source))
+          if not 0 < len(entries) <= 2000:
+              raise SystemExit("Expected 1 to 2000 generated screenshots")
+          size = 0
+          for entry in entries:
+              if not name.fullmatch(entry.name) or not entry.is_file(follow_symlinks=False):
+                  raise SystemExit("Expected only PNG files with plain names and no directories")
+              size += entry.stat(follow_symlinks=False).st_size
+              with open(entry.path, "rb") as image:
+                  if image.read(8) != b"\x89PNG\r\n\x1a\n":
+                      raise SystemExit("A generated file does not start with the PNG signature")
+          if size > 256 * 1024 * 1024:
+              raise SystemExit("Generated screenshots exceed 256 MiB")
+          if target.is_symlink():
+              raise SystemExit("The screenshots directory must not be a symbolic link")
+          target.mkdir(parents=True, exist_ok=True)
+          # Match the artifact exactly so obsolete references are deleted as well.
+          for reference in target.glob("*.png"):
+              reference.unlink()
+          for entry in entries:
+              shutil.copyfile(entry.path, target / entry.name)
+          print(f"Accepted {len(entries)} screenshot references.")
+
+      - name: Commit and push screenshots
+        id: push
+        env:
+          TARGET_BRANCH: ${{ github.ref_name }}
+        run: |
+          screenshots='shared/src/jvmTest/screenshots/*.png'
+          git add -A -- "$screenshots"
+          if git diff --cached --quiet -- "$screenshots"; then
+            echo "Screenshot references are unchanged."
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m "Update screenshot references on Ubuntu" -- "$screenshots"
+          git push origin "HEAD:refs/heads/$TARGET_BRANCH"
+          echo 'pushed=true' >> "$GITHUB_OUTPUT"
+
+  recheck:
+    needs: publish
+    if: needs.publish.outputs.pushed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      pull-requests: read
+    steps:
+      - name: Start PR checks for the pushed commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET_BRANCH: ${{ github.ref_name }}
+        # Pushes authenticated with GITHUB_TOKEN do not trigger pull_request workflows; dispatch does.
+        run: |
+          trap 'echo "::error::Screenshot references were pushed, but PR checks did not start. Run PR checks on the branch."' ERR
+          pulls=$(gh api --method GET "repos/$GITHUB_REPOSITORY/pulls" -f state=open \
+            -f "head=$GITHUB_REPOSITORY_OWNER:$TARGET_BRANCH" \
+            --jq '[.[] | select(.base.ref == "main" or .base.ref == "master")] | length')
+          if [[ "$pulls" == 0 ]]; then
+            echo 'No open pull request from this branch targets main or master. Opening one starts PR checks.'
+            exit 0
+          fi
+          gh workflow run pr-checks.yml --repo "$GITHUB_REPOSITORY" --ref "$TARGET_BRANCH"
+          printf '\nStarted [PR checks](%s/actions/workflows/pr-checks.yml) for the pushed screenshot commit.\n' \
+            "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" >> "$GITHUB_STEP_SUMMARY"
